@@ -76,8 +76,10 @@ row indices where applicable.
   (confidently-wrong / low-margin rows); delegates to
   [`cleanlab`](https://github.com/cleanlab/cleanlab) when the `[noise]` extra is
   installed.
-- **duplicates** — exact duplicate rows and near-duplicate clusters via
-  MinHash + LSH.
+- **duplicates** — exact duplicate rows, near-duplicate clusters via
+  MinHash + LSH (deterministic across processes; identical-row clusters are
+  left to the exact finding), and — when a target is set — identical feature
+  rows with **conflicting labels**.
 - **imbalance** — class imbalance ratio, rare categorical levels, single-value
   columns.
 - **outliers** — robust-z / IQR numeric outliers, high-null-fraction columns,
