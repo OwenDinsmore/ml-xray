@@ -71,7 +71,10 @@ row indices where applicable.
   most common silent leak).
 - **drift** — per-column train-vs-test distribution drift via PSI, the
   Kolmogorov–Smirnov test (numeric), and Jensen–Shannon divergence
-  (categorical).
+  (categorical). PSI and JSD are inflated on small samples, so their
+  thresholds (PSI ≥ 0.1 WARN / ≥ 0.25 ERROR, JSD ≥ 0.1 / ≥ 0.2) only fire
+  when a chi-square homogeneity test over the same bins also rejects at
+  α = 0.05. Findings carry `psi_pvalue` / `chi2_pvalue` next to the effect size.
 - **label_noise** — mislabel candidates from out-of-fold predictions
   (confidently-wrong / low-margin rows); delegates to
   [`cleanlab`](https://github.com/cleanlab/cleanlab) when the `[noise]` extra is

@@ -34,7 +34,7 @@ if not report:                  # False if any ERROR finding exists
 | Check | Severity signals | Notes |
 | --- | --- | --- |
 | `leakage` | ERROR on ~1.0 feature/target correlation, deterministic predictors, cross-split row overlap | The overlap case reports offending row indices. |
-| `drift` | PSI / KS (numeric), PSI / Jensen–Shannon (categorical) | Needs a `split`; compares the reference split against every other. |
+| `drift` | PSI / KS (numeric), PSI / Jensen–Shannon (categorical) | Needs a `split`; compares the reference split against every other. PSI/JSD thresholds count only when a chi-square homogeneity test is significant (α = 0.05), so small splits don't raise false alarms. |
 | `label_noise` | out-of-fold confidently-wrong rows; `cleanlab` when `[noise]` is installed | Classification targets only. |
 | `duplicates` | exact duplicate rows (WARN), near-duplicate clusters (INFO) | Near-dups via a dependency-free MinHash + LSH. |
 | `imbalance` | class imbalance ratio, rare categorical levels, single-value columns | |
