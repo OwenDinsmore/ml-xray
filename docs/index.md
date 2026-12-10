@@ -38,7 +38,7 @@ if not report:                  # False if any ERROR finding exists
 | `label_noise` | out-of-fold confidently-wrong rows; `cleanlab` when `[noise]` is installed | Classification targets only. |
 | `duplicates` | exact duplicate rows (WARN), near-duplicate clusters (INFO) | Near-dups via a dependency-free MinHash + LSH. |
 | `imbalance` | class imbalance ratio, rare categorical levels, single-value columns | |
-| `outliers` | robust-z / IQR outliers, high-null columns, constant columns, out-of-range | Declared ranges via `OutliersCheck(ranges=...)`. |
+| `outliers` | robust-z / IQR outliers, high-null columns, constant columns, out-of-range, infinite values (`non_finite`), disguised nulls (`disguised_null`: placeholder strings, `-999`-style sentinels) | Declared ranges via `OutliersCheck(ranges=...)`. |
 
 ## Extending with a custom check
 
