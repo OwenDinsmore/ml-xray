@@ -81,7 +81,8 @@ row indices where applicable.
 - **imbalance** — class imbalance ratio, rare categorical levels, single-value
   columns.
 - **outliers** — robust-z / IQR numeric outliers, high-null-fraction columns,
-  and constant columns.
+  constant columns, infinite values, and disguised missing values
+  (placeholder strings like `"N/A"`/`"?"` and sentinels like `-999`).
 
 ### `ml_xray.slices` — slice discovery (Phase 2)
 
