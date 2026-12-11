@@ -178,7 +178,7 @@ def _cmd_slices(args: argparse.Namespace) -> int:
     for s in report.slices[:10]:
         print(
             f"  {s.describe()}  n={s.support}  {report.metric}={s.metric_value:.3g} "
-            f"(delta {s.delta:+.3g}, p={s.p_value:.3g})"
+            f"(delta {s.delta:+.3g}, p={s.p_value:.3g}, q={s.q_value:.3g})"
         )
     if args.html:
         report.to_html(args.html)

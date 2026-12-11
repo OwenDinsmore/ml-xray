@@ -8,7 +8,8 @@ Provides:
   rest of the data (two-proportion z-test for classification, Welch's t-test for
   regression);
 - :func:`benjamini_hochberg` -- FDR correction across the many slices tested,
-  which is what keeps slice discovery from surfacing noise.
+  which is what keeps slice discovery from surfacing noise;
+- :func:`bh_adjust` -- the matching BH-adjusted p-values (q-values).
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from sklearn.metrics import (
     mean_squared_error,
 )
 
-__all__ = ["Metric", "resolve_metric", "slice_pvalue", "benjamini_hochberg"]
+__all__ = ["Metric", "resolve_metric", "slice_pvalue", "benjamini_hochberg", "bh_adjust"]
 
 
 @dataclass
@@ -176,3 +177,32 @@ def benjamini_hochberg(p_values: np.ndarray, alpha: float = 0.05) -> np.ndarray:
         cutoff = np.max(np.flatnonzero(passed))
         mask[order[: cutoff + 1]] = True
     return mask
+
+
+def bh_adjust(p_values: np.ndarray) -> np.ndarray:
+    """Benjamini-Hochberg adjusted p-values (q-values).
+
+    ``bh_adjust(p) <= alpha`` selects exactly the hypotheses that
+    :func:`benjamini_hochberg` keeps at level ``alpha``.
+
+    Parameters
+    ----------
+    p_values : numpy.ndarray
+        Raw per-hypothesis p-values.
+
+    Returns
+    -------
+    numpy.ndarray
+        Adjusted p-values in the input order, each in ``[0, 1]``.
+    """
+    p = np.asarray(p_values, dtype=float)
+    n = p.size
+    if n == 0:
+        return np.zeros(0, dtype=float)
+    order = np.argsort(p, kind="stable")
+    scaled = p[order] * n / np.arange(1, n + 1)
+    # Step-up: q_(i) = min_{j >= i} p_(j) * n / j.
+    q_sorted = np.minimum.accumulate(scaled[::-1])[::-1]
+    q = np.empty(n, dtype=float)
+    q[order] = np.clip(q_sorted, 0.0, 1.0)
+    return q
