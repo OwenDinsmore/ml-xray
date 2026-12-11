@@ -115,6 +115,8 @@ _LINT_SECTION = _ENV.from_string("""<p class="subtitle">
   <span class="pill error">ERROR {{ counts.ERROR }}</span>
   <span class="pill warn">WARN {{ counts.WARN }}</span>
   <span class="pill info">INFO {{ counts.INFO }}</span>
+  {% if meta.n_suppressed %}<span class="pill metric">
+    {{ meta.n_suppressed }} suppressed by baseline</span>{% endif %}
   {% if counts.ERROR == 0 %}<span class="pill ok">gate: pass</span>
   {% else %}<span class="pill error">gate: fail</span>{% endif %}
 </div>

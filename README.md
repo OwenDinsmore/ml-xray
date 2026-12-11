@@ -146,6 +146,7 @@ pip install "ml-xray[all]"          # everything
 
 ```bash
 ml-xray lint DATA --target y [--split col] [--fail-on error] [--html out.html]
+              [--checks a,b | --skip a,b] [--baseline base.json [--update-baseline]]
 ml-xray slices PREDS [--features cols] [--metric auto] [--html out.html]
 ml-xray embed-diff A.npy B.npy [--ids ids.csv] [-k 10] [--html out.html]
 ml-xray report --lint DATA --target y --slices PREDS --embed A.npy B.npy --html out.html
@@ -153,6 +154,23 @@ ml-xray report --lint DATA --target y --slices PREDS --embed A.npy B.npy --html 
 
 `PREDS` is a CSV with `y_true,y_pred[,y_proba]` columns plus the feature columns
 to slice on.
+
+### Adopting the lint gate on an existing dataset
+
+Pick checks with `--checks leakage,drift` or `--skip label_noise`. To start
+gating CI without first fixing every known issue, record a baseline once and
+commit it:
+
+```bash
+ml-xray lint data.csv --target y --baseline lint-baseline.json --update-baseline
+ml-xray lint data.csv --target y --baseline lint-baseline.json --fail-on error
+```
+
+Later runs suppress findings already in the baseline (matched by
+`check/kind/column`, ignoring the changing numbers) unless their severity got
+worse, so the gate fails only on new or escalated problems. Suppressed findings
+are still listed under `"suppressed"` in `--json` output. From Python:
+`report.to_baseline()` and `report.apply_baseline(baseline)`.
 
 ## Roadmap
 

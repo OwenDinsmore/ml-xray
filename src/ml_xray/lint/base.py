@@ -20,6 +20,7 @@ __all__ = [
     "register_check",
     "get_registry",
     "default_checks",
+    "select_checks",
 ]
 
 
@@ -91,10 +92,24 @@ class Finding:
     detail: dict[str, Any] = field(default_factory=dict)
     rows: list[int] | None = None
 
+    @property
+    def fingerprint(self) -> str:
+        """A stable identity for "the same problem" across runs.
+
+        Built from the check name, the finding ``kind`` (from :attr:`detail`,
+        when the check sets one) and the column -- deliberately *not* from the
+        message or numbers, which change as data changes. Used by lint
+        baselines to recognise already-known findings.
+        """
+        kind = self.detail.get("kind") if isinstance(self.detail, dict) else None
+        column = "-" if self.column is None else str(self.column)
+        return f"{self.check}/{kind or '-'}/{column}"
+
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable dict representation of the finding."""
         return {
             "check": self.check,
+            "fingerprint": self.fingerprint,
             "severity": self.severity.name,
             "message": self.message,
             "column": self.column,
@@ -213,3 +228,41 @@ def default_checks() -> list[Check]:
         Fresh instances of all registered checks, ordered by name.
     """
     return [cls() for _, cls in sorted(_REGISTRY.items())]
+
+
+def select_checks(
+    include: list[str] | None = None,
+    exclude: list[str] | None = None,
+) -> list[Check]:
+    """Instantiate a subset of the registered checks by name.
+
+    Parameters
+    ----------
+    include : list of str, optional
+        Only these checks (default: every registered check).
+    exclude : list of str, optional
+        Drop these checks from the selection.
+
+    Returns
+    -------
+    list of Check
+        Fresh instances, ordered by name.
+
+    Raises
+    ------
+    ValueError
+        If any name is not a registered check, or nothing is left to run.
+    """
+    known = sorted(_REGISTRY)
+    unknown = [n for n in [*(include or []), *(exclude or [])] if n not in _REGISTRY]
+    if unknown:
+        raise ValueError(
+            f"unknown check(s): {', '.join(sorted(set(unknown)))}; "
+            f"available: {', '.join(known)}"
+        )
+    names = list(include) if include else known
+    drop = set(exclude or [])
+    chosen = sorted({n for n in names if n not in drop})
+    if not chosen:
+        raise ValueError("no checks selected")
+    return [_REGISTRY[n]() for n in chosen]

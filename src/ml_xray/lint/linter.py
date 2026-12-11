@@ -11,6 +11,24 @@ from .base import Check, Finding, LintContext, Severity, default_checks
 
 __all__ = ["Linter", "LintReport"]
 
+_BASELINE_VERSION = 1
+
+
+def _parse_baseline(baseline: Any) -> dict[str, Severity]:
+    """Validate a baseline document and return ``{fingerprint: Severity}``."""
+    if not isinstance(baseline, dict) or not isinstance(baseline.get("findings"), dict):
+        raise ValueError("not an ml-xray lint baseline: expected {'findings': {...}}")
+    version = baseline.get("version", _BASELINE_VERSION)
+    if version != _BASELINE_VERSION:
+        raise ValueError(f"unsupported baseline version {version!r}")
+    out: dict[str, Severity] = {}
+    for fp, sev in baseline["findings"].items():
+        try:
+            out[str(fp)] = Severity.from_name(str(sev))
+        except (KeyError, ValueError) as exc:
+            raise ValueError(f"bad severity {sev!r} for baseline entry {fp!r}") from exc
+    return out
+
 
 class Linter:
     """Run a suite of dataset checks and collect their findings.
@@ -119,9 +137,76 @@ class LintReport:
         Run metadata (row/column counts, target, task, checks run).
     """
 
-    def __init__(self, findings: list[Finding], meta: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        findings: list[Finding],
+        meta: dict[str, Any] | None = None,
+        suppressed: list[Finding] | None = None,
+    ) -> None:
         self.findings: list[Finding] = list(findings)
         self.meta: dict[str, Any] = meta or {}
+        #: Findings hidden by :meth:`apply_baseline` (known, not newly introduced).
+        self.suppressed: list[Finding] = list(suppressed or [])
+
+    def to_baseline(self) -> dict[str, Any]:
+        """Snapshot the current findings as a baseline of *accepted* issues.
+
+        The baseline maps each :attr:`Finding.fingerprint` to the highest
+        severity seen for it. Save it as JSON (``json.dump``) and pass it to
+        :meth:`apply_baseline` on later runs so that only new or worsened
+        findings remain -- the usual way to adopt a linter on an existing dataset
+        without failing CI on day one.
+
+        Returns
+        -------
+        dict
+            ``{"version": 1, "findings": {fingerprint: severity_name}}``.
+        """
+        worst: dict[str, Severity] = {}
+        for f in [*self.findings, *self.suppressed]:
+            prev = worst.get(f.fingerprint)
+            if prev is None or f.severity > prev:
+                worst[f.fingerprint] = f.severity
+        return {
+            "version": _BASELINE_VERSION,
+            "findings": {fp: sev.name for fp, sev in sorted(worst.items())},
+        }
+
+    def apply_baseline(self, baseline: dict[str, Any]) -> LintReport:
+        """Return a new report with baseline-known findings moved to ``suppressed``.
+
+        A finding is suppressed when its fingerprint is in the baseline *and*
+        its severity is no higher than the recorded one, so an issue that
+        escalates (e.g. drift going from ``WARN`` to ``ERROR``) still surfaces.
+
+        Parameters
+        ----------
+        baseline : dict
+            A dict produced by :meth:`to_baseline` (possibly round-tripped
+            through JSON).
+
+        Returns
+        -------
+        LintReport
+            A new report; ``self`` is not modified.
+
+        Raises
+        ------
+        ValueError
+            If ``baseline`` is not a recognised baseline document.
+        """
+        known = _parse_baseline(baseline)
+        kept: list[Finding] = []
+        hidden: list[Finding] = list(self.suppressed)
+        for f in self.findings:
+            limit = known.get(f.fingerprint)
+            if limit is not None and f.severity <= limit:
+                hidden.append(f)
+            else:
+                kept.append(f)
+        meta = dict(self.meta)
+        meta["n_suppressed"] = len(hidden)
+        return LintReport(findings=kept, meta=meta, suppressed=hidden)
 
     def worst(self, n: int = 10) -> list[Finding]:
         """Return the ``n`` most severe findings.
@@ -163,6 +248,7 @@ class LintReport:
             "meta": self.meta,
             "counts": self.counts(),
             "findings": [f.to_dict() for f in self.findings],
+            "suppressed": [f.to_dict() for f in self.suppressed],
         }
 
     def to_html(self, path: str) -> None:
