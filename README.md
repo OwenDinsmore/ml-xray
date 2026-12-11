@@ -78,8 +78,9 @@ row indices where applicable.
   installed.
 - **duplicates** — exact duplicate rows and near-duplicate clusters via
   MinHash + LSH.
-- **imbalance** — class imbalance ratio, rare categorical levels, single-value
-  columns.
+- **imbalance** — class imbalance ratio (every under-represented class listed),
+  tiny classes too small for stratified 5-fold CV, rare categorical levels,
+  single-value and all-missing columns.
 - **outliers** — robust-z / IQR numeric outliers, high-null-fraction columns,
   and constant columns.
 
