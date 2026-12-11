@@ -111,11 +111,25 @@ moved: k-NN Jaccard **neighbor overlap** (local structure), **per-point drift**
 structure). Spaces of different dimensionality are aligned with orthogonal
 Procrustes for the projection scatter; the overlap metrics are dimension-free.
 
+- `metric="cosine"` finds neighbors by angle, ignoring vector length — the usual
+  choice for text/sentence embeddings (default `"euclidean"`).
+- `overlap_chance` is the overlap two *unrelated* spaces would score at this `k`
+  and `n` (exact hypergeometric expectation), so `neighbor_overlap` has a floor
+  to be read against.
+- Pass `labels=` to get **label purity** — the share of each point's neighbors
+  with the same label — in A and B, overall and per class: did v2 separate the
+  classes better or worse?
+- Exact duplicate vectors (identical texts) are handled: a point never counts
+  as its own neighbor, even when a distance-0 tie puts its twin first. Ties *at
+  the k-th neighbor* are still broken arbitrarily, so heavily duplicated data can
+  show small drift between near-identical spaces; deduplicate first if that matters.
+
 ```python
 from ml_xray.embed import EmbeddingDiff
 
-report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
-print(report.neighbor_overlap, report.cluster_stability)
+report = EmbeddingDiff(k=10, metric="cosine").fit(emb_a, emb_b, ids=ids, labels=y).report()
+print(report.neighbor_overlap, report.overlap_chance, report.cluster_stability)
+print(report.label_purity_a, report.label_purity_b)  # per class: report.label_purity_by_class
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
@@ -147,7 +161,8 @@ pip install "ml-xray[all]"          # everything
 ```bash
 ml-xray lint DATA --target y [--split col] [--fail-on error] [--html out.html]
 ml-xray slices PREDS [--features cols] [--metric auto] [--html out.html]
-ml-xray embed-diff A.npy B.npy [--ids ids.csv] [-k 10] [--html out.html]
+ml-xray embed-diff A.npy B.npy [--ids ids.csv] [-k 10] [--metric euclidean|cosine]
+                  [--labels labels.csv] [--html out.html]
 ml-xray report --lint DATA --target y --slices PREDS --embed A.npy B.npy --html out.html
 ```
 

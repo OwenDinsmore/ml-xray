@@ -64,6 +64,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_embed.add_argument("b", help="Path to embedding matrix B (.npy).")
     p_embed.add_argument("--ids", default=None, help="CSV/TXT of row ids aligning A and B.")
     p_embed.add_argument("-k", type=int, default=10, help="Neighborhood size for k-NN overlap.")
+    p_embed.add_argument(
+        "--metric",
+        choices=["euclidean", "cosine"],
+        default="euclidean",
+        help="Neighbor distance; cosine ignores vector norms (typical for text embeddings).",
+    )
+    p_embed.add_argument(
+        "--labels",
+        default=None,
+        help="CSV/TXT of one label per row; adds per-class neighbor label purity in A and B.",
+    )
     p_embed.add_argument("--html", default=None, help="Write an HTML report to this path.")
     p_embed.set_defaults(func=_cmd_embed_diff)
 
@@ -205,13 +216,17 @@ def _cmd_embed_diff(args: argparse.Namespace) -> int:
     a = np.load(args.a)
     b = np.load(args.b)
     ids = _load_ids(args.ids, a.shape[0])
+    labels = _load_ids(args.labels, a.shape[0]) if args.labels else None
 
-    report = EmbeddingDiff(k=args.k).fit(a, b, ids=ids).report()
+    report = EmbeddingDiff(k=args.k, metric=args.metric).fit(a, b, ids=ids, labels=labels).report()
     print(
         f"ml-xray embed-diff: neighbor_overlap={report.neighbor_overlap:.3f} "
+        f"(chance {report.overlap_chance:.3f}) "
         f"cluster_stability(ARI)={report.cluster_stability:.3f} "
         f"mean_drift={float(report.per_point_drift.mean()):.3f}"
     )
+    if labels is not None:
+        print(f"  label purity: A={report.label_purity_a:.3f} B={report.label_purity_b:.3f}")
     print("  top movers: " + ", ".join(str(m) for m in report.movers[:10]))
     if args.html:
         report.to_html(args.html)

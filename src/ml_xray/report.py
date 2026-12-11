@@ -229,10 +229,28 @@ _EMBED_SECTION = _ENV.from_string("""<div class="summary">
   <span class="pill metric">neighbor overlap: {{ "%.3f"|format(neighbor_overlap) }}</span>
   <span class="pill metric">cluster stability (ARI): {{ "%.3f"|format(cluster_stability) }}</span>
   <span class="pill metric">mean drift: {{ "%.3f"|format(mean_drift) }}</span>
+  {% if overlap_chance == overlap_chance %}<span class="pill metric">chance overlap:
+    {{ "%.3f"|format(overlap_chance) }}</span>{% endif %}
+  {% if metric %}<span class="pill metric">metric: {{ metric }}</span>{% endif %}
 </div>
 <h2>Embedding diff</h2>
 <p class="subtitle">{{ n_points }} points compared. Overlap 1.0 = local structure
-fully preserved; 0.0 = neighborhoods entirely changed.</p>
+fully preserved; 0.0 = neighborhoods entirely changed{% if overlap_chance == overlap_chance %};
+two unrelated spaces would score about {{ "%.3f"|format(overlap_chance) }}{% endif %}.</p>
+{% if purity %}
+<h2>Label purity</h2>
+<p class="subtitle">Share of each point's {{ k }} neighbors that carry its label.</p>
+<table>
+  <thead><tr><th>Label</th><th>n</th><th>A</th><th>B</th><th>Change</th></tr></thead>
+  <tbody>
+  {% for p in purity %}
+    <tr><td class="col">{{ p.label }}</td><td>{{ p.n }}</td>
+        <td>{{ "%.3f"|format(p.a) }}</td><td>{{ "%.3f"|format(p.b) }}</td>
+        <td{% if p.b < p.a %} class="neg"{% endif %}>{{ "%+.3f"|format(p.b - p.a) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
 {% if image %}<figure><img src="{{ image }}" alt="before/after projection"></figure>{% endif %}
 <h2>Top movers</h2>
 {% if movers %}
@@ -267,7 +285,22 @@ def embed_section(report: EmbedDiffReport, *, image: str | None = None) -> str:
         type("M", (), {"id": m, "drift": id_to_drift.get(m, 0.0)}) for m in report.movers[:25]
     ]
     mean_drift = float(np.mean(drift)) if drift.size else float("nan")
+    purity = []
+    by_class = getattr(report, "label_purity_by_class", {}) or {}
+    if by_class:
+        purity.append(
+            {
+                "label": "(all)",
+                "n": int(drift.size),
+                "a": report.label_purity_a,
+                "b": report.label_purity_b,
+            }
+        )
+        purity += [{"label": c, "n": v["n"], "a": v["a"], "b": v["b"]} for c, v in by_class.items()]
     return _EMBED_SECTION.render(
+        overlap_chance=getattr(report, "overlap_chance", float("nan")),
+        metric=getattr(report, "metric", None),
+        purity=purity,
         k=report.k,
         neighbor_overlap=report.neighbor_overlap,
         cluster_stability=report.cluster_stability,
