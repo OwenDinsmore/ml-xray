@@ -187,7 +187,8 @@ _SLICE_SECTION = _ENV.from_string("""<div class="summary">
 {% if slices %}
 <table>
   <thead><tr>
-    <th>Slice</th><th>Support</th><th>Metric</th><th>Baseline</th><th>Delta</th><th>p-value</th>
+    <th>Slice</th><th>Support</th><th>Metric</th><th>Baseline</th><th>Delta</th>
+    <th>p-value</th><th>q-value (BH)</th>
   </tr></thead>
   <tbody>
   {% for s in slices %}
@@ -198,6 +199,7 @@ _SLICE_SECTION = _ENV.from_string("""<div class="summary">
       <td>{{ "%.4g"|format(s.baseline) }}</td>
       <td class="{{ 'neg' if s.delta < 0 else '' }}">{{ "%+.4g"|format(s.delta) }}</td>
       <td class="detail">{{ "%.3g"|format(s.p_value) }}</td>
+      <td class="detail">{{ "%.3g"|format(s.q_value) }}</td>
     </tr>
   {% endfor %}
   </tbody>

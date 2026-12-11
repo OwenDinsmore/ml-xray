@@ -26,12 +26,29 @@ MISSING = "__missing__"
 OTHER = "__other__"
 
 
+def _distinct_strings(values: np.ndarray, min_digits: int = 3) -> list[str]:
+    """Format ``values`` with the fewest significant digits (>= ``min_digits``)
+    that keeps distinct values distinct.
+
+    A fixed ``%.3g`` collapses nearby edges of large-magnitude features (years,
+    prices, timestamps: 2019 and 2021 both render as ``2.02e+03``), which made
+    bin labels collide.
+    """
+    values = np.asarray(values, dtype=float)
+    n_distinct = np.unique(values).size
+    for digits in range(min_digits, 18):
+        out = [f"{v:.{digits}g}" for v in values]
+        if len(set(out)) == n_distinct:
+            return out
+    return [repr(float(v)) for v in values]
+
+
 def _interval_labels(edges: np.ndarray) -> list[str]:
+    text = _distinct_strings(edges)
     labels = []
     for i in range(len(edges) - 1):
-        left, right = edges[i], edges[i + 1]
         closer = "]" if i == len(edges) - 2 else ")"
-        labels.append(f"[{left:.3g}, {right:.3g}{closer}")
+        labels.append(f"[{text[i]}, {text[i + 1]}{closer}")
     return labels
 
 
@@ -67,6 +84,10 @@ def bin_feature(
     -------
     pandas.Series
         Object dtype bin labels aligned to ``values`` (missing -> ``MISSING``).
+        Interval labels use as many significant digits as needed to stay
+        distinct. For the quantile/tree strategies, a feature with at most
+        ``n_bins`` distinct values keeps its exact levels (``"2"``) instead of
+        being binned.
     """
     s = values.reset_index(drop=True)
     finite = s[s.notna()].astype(float)
@@ -74,10 +95,21 @@ def bin_feature(
     if finite.empty:
         return out
 
+    if strategy != "custom":
+        levels = np.unique(finite.to_numpy())
+        if levels.size <= max(n_bins, 1):
+            # Low-cardinality numeric (flags, counts, ratings): every value is
+            # already a natural slice, so keep exact levels (``children=2``) instead
+            # of collapsing them into intervals (or into a single bucket when
+            # the quantile edges coincide, e.g. a 0/1 flag).
+            names = dict(zip(levels, _distinct_strings(levels, min_digits=6)))
+            out.loc[finite.index] = [names[v] for v in finite.to_numpy()]
+            return out
+
     if strategy == "custom":
         if edges is None:
             raise ValueError("strategy='custom' requires explicit `edges`")
-        cut_edges = np.asarray(sorted(edges), dtype=float)
+        cut_edges = np.unique(np.asarray(edges, dtype=float))
     elif strategy == "tree" and error is not None:
         cut_edges = _tree_edges(finite.to_numpy(), np.asarray(error)[finite.index], n_bins, seed)
     else:
@@ -86,7 +118,7 @@ def bin_feature(
 
     if cut_edges.size < 2:
         # Degenerate (constant-ish) feature: one bucket.
-        out.loc[finite.index] = f"={finite.iloc[0]:.3g}"
+        out.loc[finite.index] = _distinct_strings([finite.iloc[0]], min_digits=6)[0]
         return out
 
     cut_edges[0] = -np.inf

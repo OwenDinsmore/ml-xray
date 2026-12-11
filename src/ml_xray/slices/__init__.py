@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from .binning import bin_feature, discretize
 from .finder import Slice, SliceFinder, SliceReport
-from .metrics import Metric, benjamini_hochberg, resolve_metric, slice_pvalue
+from .metrics import Metric, benjamini_hochberg, bh_adjust, resolve_metric, slice_pvalue
 
 __all__ = [
     "SliceFinder",
@@ -21,4 +21,5 @@ __all__ = [
     "resolve_metric",
     "slice_pvalue",
     "benjamini_hochberg",
+    "bh_adjust",
 ]

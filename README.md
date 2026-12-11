@@ -86,10 +86,12 @@ row indices where applicable.
 ### `ml_xray.slices` — slice discovery (Phase 2)
 
 Automatically find where a trained model underperforms — e.g. *"accuracy is 0.49
-on `region=EU` (n=632) vs 0.84 overall"*. Continuous features are discretized,
+on `region=EU` (n=632) vs 0.84 overall"*. Continuous features are discretized
+(low-cardinality numerics such as flags and counts keep their exact values),
 slices up to `max_depth` conjunctions are enumerated with Apriori-style pruning,
 each is scored and tested for significance with a Benjamini–Hochberg correction
-across all slices tested, and the survivors are ranked by
+across all slices tested (each `Slice` carries its raw `p_value` and its
+BH-adjusted `q_value`), and the survivors are ranked by
 `|underperformance| × log(support)`.
 
 ```python
@@ -100,7 +102,7 @@ report = SliceFinder(metric="auto", max_depth=2, min_support=30).fit(
 ).report()
 
 for s in report.slices[:5]:
-    print(s.describe(), s.support, s.metric_value, s.delta, s.p_value)
+    print(s.describe(), s.support, s.metric_value, s.delta, s.p_value, s.q_value)
 ```
 
 ### `ml_xray.embed` — embedding diff (Phase 3)

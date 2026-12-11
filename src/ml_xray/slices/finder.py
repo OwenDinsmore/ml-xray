@@ -32,7 +32,7 @@ import pandas as pd
 
 from ..lint._util import infer_task
 from .binning import discretize
-from .metrics import Metric, benjamini_hochberg, resolve_metric, slice_pvalue
+from .metrics import Metric, benjamini_hochberg, bh_adjust, resolve_metric, slice_pvalue
 
 __all__ = ["Slice", "SliceReport", "SliceFinder"]
 
@@ -55,7 +55,11 @@ class Slice:
         Signed difference vs baseline (``metric_value - baseline``). Negative for
         a higher-is-better metric on an underperforming slice.
     p_value : float
-        Multiple-comparison-corrected significance of the deviation.
+        Raw (uncorrected) two-sided p-value of the slice's loss vs the rest.
+    q_value : float
+        Benjamini-Hochberg adjusted p-value across every slice tested in the
+        search. Slices are reported only when ``q_value <= significance``.
+        ``nan`` when the slice was not produced by :class:`SliceFinder`.
     """
 
     predicate: dict[str, object]
@@ -64,6 +68,7 @@ class Slice:
     baseline: float
     delta: float
     p_value: float
+    q_value: float = float("nan")
 
     def describe(self) -> str:
         """Return a readable ``feat=level & feat=level`` predicate string."""
@@ -101,6 +106,7 @@ class SliceReport:
                     "baseline": s.baseline,
                     "delta": s.delta,
                     "p_value": s.p_value,
+                    "q_value": s.q_value,
                 }
                 for s in self.slices
             ],
@@ -319,6 +325,9 @@ class SliceFinder:
         keys = list(tested)
         pvals = np.array([tested[k]["p_value"] for k in keys])
         significant = benjamini_hochberg(pvals, alpha=self.significance)
+        qvals = bh_adjust(pvals)
+        for k, q in zip(keys, qvals):
+            tested[k]["q_value"] = float(q)
         sig_keys = {k for k, ok in zip(keys, significant) if ok and tested[k]["underperf"] > 0}
 
         kept = self._prune_by_parents(sig_keys, tested)
@@ -335,6 +344,7 @@ class SliceFinder:
                 baseline=float(baseline),
                 delta=tested[k]["delta"],
                 p_value=tested[k]["p_value"],
+                q_value=tested[k]["q_value"],
             )
             for k in ranked[: self.top_k]
         ]
