@@ -6,7 +6,9 @@ training lifecycle. Inputs are always arrays / DataFrames — never model object
 - **Pre-training:** dataset QA / linting (`ml_xray.lint`) — *implemented*.
 - **Post-training:** error analysis / slice discovery (`ml_xray.slices`) —
   *Phase 2, scaffolded*.
-- **Post-training:** embedding diff (`ml_xray.embed`) — *Phase 3, scaffolded*.
+- **Post-training:** embedding diff (`ml_xray.embed`) — *implemented*: k-NN
+  overlap vs a chance floor, per-point drift, cluster stability, Euclidean or
+  cosine neighbors, and per-class label purity when labels are given.
 
 See the [README](../README.md) for the scope box (what ml-xray is *not*),
 installation extras, and the roadmap.
