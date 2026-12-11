@@ -37,7 +37,7 @@ if not report:                  # False if any ERROR finding exists
 | `drift` | PSI / KS (numeric), PSI / Jensen–Shannon (categorical) | Needs a `split`; compares the reference split against every other. |
 | `label_noise` | out-of-fold confidently-wrong rows; `cleanlab` when `[noise]` is installed | Classification targets only. |
 | `duplicates` | exact duplicate rows (WARN), near-duplicate clusters (INFO) | Near-dups via a dependency-free MinHash + LSH. |
-| `imbalance` | class imbalance ratio, rare categorical levels, single-value columns | |
+| `imbalance` | class imbalance ratio, tiny classes (< 5 rows, breaks stratified CV), rare categorical levels, single-value / all-missing columns | |
 | `outliers` | robust-z / IQR outliers, high-null columns, constant columns, out-of-range | Declared ranges via `OutliersCheck(ranges=...)`. |
 
 ## Extending with a custom check
