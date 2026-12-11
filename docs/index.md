@@ -40,6 +40,26 @@ if not report:                  # False if any ERROR finding exists
 | `imbalance` | class imbalance ratio, rare categorical levels, single-value columns | |
 | `outliers` | robust-z / IQR outliers, high-null columns, constant columns, out-of-range | Declared ranges via `OutliersCheck(ranges=...)`. |
 
+## Check selection and baselines
+
+```python
+import json
+from ml_xray.lint import Linter, select_checks
+
+linter = Linter(select_checks(exclude=["label_noise"]), target="y")
+report = linter.run(df)
+json.dump(report.to_baseline(), open("lint-baseline.json", "w"))  # accept today's issues
+
+later = linter.run(new_df).apply_baseline(json.load(open("lint-baseline.json")))
+later.findings    # only new findings, or known ones whose severity got worse
+later.suppressed  # known findings, kept for reference
+```
+
+Each `Finding` has a `fingerprint` (`check/kind/column`) that ignores the
+message and numbers, so a known issue still matches when its statistics drift
+a little. The CLI equivalent is `--baseline PATH` (plus `--update-baseline` to
+write it); `--checks` / `--skip` select checks by name.
+
 ## Extending with a custom check
 
 ```python

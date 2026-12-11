@@ -45,6 +45,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint.add_argument("--html", default=None, help="Write an HTML report to this path.")
     p_lint.add_argument("--json", default=None, help="Write the report dict as JSON to this path.")
     p_lint.add_argument("--seed", type=int, default=0, help="Seed for stochastic checks.")
+    p_lint.add_argument(
+        "--checks",
+        default=None,
+        help="Comma-separated checks to run (default: all), e.g. leakage,drift.",
+    )
+    p_lint.add_argument(
+        "--skip", default=None, help="Comma-separated checks to skip, e.g. label_noise."
+    )
+    p_lint.add_argument(
+        "--baseline",
+        default=None,
+        help=(
+            "JSON baseline of accepted findings: known findings (same check/kind/column, "
+            "no worse severity) are suppressed and do not count towards --fail-on."
+        ),
+    )
+    p_lint.add_argument(
+        "--update-baseline",
+        action="store_true",
+        help="Write the current findings to --baseline (creating it) and accept them.",
+    )
     p_lint.set_defaults(func=_cmd_lint)
 
     # --- slices -----------------------------------------------------------
@@ -95,10 +116,47 @@ def _read_table(path: str):
     return pd.read_csv(path)
 
 
+def _split_names(value: str | None) -> list[str] | None:
+    if value is None:
+        return None
+    names = [v.strip() for v in value.split(",") if v.strip()]
+    return names or None
+
+
 def _cmd_lint(args: argparse.Namespace) -> int:
-    from .lint import Linter
+    import json
+
+    from .lint import Linter, select_checks
+
+    if args.update_baseline and not args.baseline:
+        print("error: --update-baseline requires --baseline PATH", file=sys.stderr)
+        return 2
+    try:
+        checks = select_checks(_split_names(args.checks), _split_names(args.skip))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    baseline = None
+    if args.baseline and not args.update_baseline:
+        try:
+            with open(args.baseline, encoding="utf-8") as fh:
+                baseline = json.load(fh)
+        except FileNotFoundError:
+            print(
+                f"error: baseline {args.baseline!r} not found "
+                "(create it with --update-baseline)",
+                file=sys.stderr,
+            )
+            return 2
+        except json.JSONDecodeError as exc:
+            print(f"error: baseline {args.baseline!r} is not valid JSON: {exc}", file=sys.stderr)
+            return 2
 
     df = _read_table(args.data)
+    if args.target is not None and args.target not in df.columns:
+        print(f"error: target column {args.target!r} not found", file=sys.stderr)
+        return 2
     split = None
     if args.split is not None:
         if args.split not in df.columns:
@@ -107,12 +165,26 @@ def _cmd_lint(args: argparse.Namespace) -> int:
         split = df[args.split]
         df = df.drop(columns=[args.split])
 
-    report = Linter(target=args.target).run(df, split=split, task=args.task, seed=args.seed)
+    report = Linter(checks, target=args.target).run(df, split=split, task=args.task, seed=args.seed)
+
+    if args.update_baseline:
+        baseline = report.to_baseline()
+        with open(args.baseline, "w", encoding="utf-8") as fh:
+            json.dump(baseline, fh, indent=2, sort_keys=True)
+            fh.write("\n")
+        print(f"wrote baseline ({len(baseline['findings'])} entries) to {args.baseline}")
+    if baseline is not None:
+        try:
+            report = report.apply_baseline(baseline)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
 
     counts = report.counts()
+    suppressed = f", {len(report.suppressed)} suppressed by baseline" if baseline else ""
     print(
         f"ml-xray lint: {len(report)} findings "
-        f"(ERROR={counts['ERROR']}, WARN={counts['WARN']}, INFO={counts['INFO']})"
+        f"(ERROR={counts['ERROR']}, WARN={counts['WARN']}, INFO={counts['INFO']}{suppressed})"
     )
     for f in report.worst(10):
         col = f" [{f.column}]" if f.column else ""
@@ -122,8 +194,6 @@ def _cmd_lint(args: argparse.Namespace) -> int:
         report.to_html(args.html)
         print(f"wrote HTML report to {args.html}")
     if args.json:
-        import json
-
         with open(args.json, "w", encoding="utf-8") as fh:
             json.dump(report.to_dict(), fh, indent=2, default=str)
         print(f"wrote JSON report to {args.json}")
@@ -232,6 +302,9 @@ def _cmd_report(args: argparse.Namespace) -> int:
         if args.split and args.split in df.columns:
             split = df[args.split]
             df = df.drop(columns=[args.split])
+        if args.target is not None and args.target not in df.columns:
+            print(f"error: target column {args.target!r} not found", file=sys.stderr)
+            return 2
         report = Linter(target=args.target).run(df, split=split)
         sections.append(lint_section(report))
 
