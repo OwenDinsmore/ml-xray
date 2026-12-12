@@ -73,7 +73,11 @@ row indices where applicable.
   Kolmogorov–Smirnov test (numeric), and Jensen–Shannon divergence
   (categorical).
 - **label_noise** — mislabel candidates from out-of-fold predictions
-  (confidently-wrong / low-margin rows); delegates to
+  (confidently-wrong / low-margin rows). The out-of-fold model is regularized
+  and its probabilities temperature-scaled first, so classes that merely
+  overlap are not reported as label noise. Each finding lists the suggested
+  label for the worst rows (`detail["examples"]`) and the most common
+  `given -> suggested` confusions (`detail["confusions"]`). Delegates to
   [`cleanlab`](https://github.com/cleanlab/cleanlab) when the `[noise]` extra is
   installed.
 - **duplicates** — exact duplicate rows and near-duplicate clusters via
