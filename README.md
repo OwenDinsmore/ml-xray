@@ -83,6 +83,13 @@ row indices where applicable.
 - **outliers** — robust-z / IQR numeric outliers, high-null-fraction columns,
   and constant columns.
 
+The task (classification vs regression) is inferred from the target when
+`task=` / `--task` is not given: non-numeric targets are classification;
+integer-valued targets (including integer labels stored as float because of a
+missing value) are classification when they have at most 20 distinct values and
+at least 5 rows per value on average; fractional floats are regression unless
+they take only a handful of values. Pass the task explicitly to override.
+
 ### `ml_xray.slices` — slice discovery (Phase 2)
 
 Automatically find where a trained model underperforms — e.g. *"accuracy is 0.49

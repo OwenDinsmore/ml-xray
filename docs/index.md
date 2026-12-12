@@ -29,6 +29,13 @@ if not report:                  # False if any ERROR finding exists
     raise SystemExit("data quality gate failed")
 ```
 
+The task (classification vs regression) is inferred from the target when
+`task=` / `--task` is not given: non-numeric targets are classification;
+integer-valued targets (including integer labels stored as float because of a
+missing value) are classification when they have at most 20 distinct values and
+at least 5 rows per value on average; fractional floats are regression unless
+they take only a handful of values. Pass the task explicitly to override.
+
 ## The lint checks
 
 | Check | Severity signals | Notes |
