@@ -53,7 +53,7 @@ model object.
 
 | Stage | Module | What it does |
 | --- | --- | --- |
-| Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
+| Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label shift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
 
@@ -80,6 +80,10 @@ row indices where applicable.
   MinHash + LSH.
 - **imbalance** — class imbalance ratio, rare categorical levels, single-value
   columns.
+- **label_shift** — target distribution shift across splits: class-prior shift
+  (chi-square test gated on total variation distance / prevalence ratio, with
+  the per-class log prior ratio to re-calibrate logits), classes that appear in
+  test but never in train, and regression target shift / extrapolation.
 - **outliers** — robust-z / IQR numeric outliers, high-null-fraction columns,
   and constant columns.
 
