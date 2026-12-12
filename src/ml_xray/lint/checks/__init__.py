@@ -11,6 +11,7 @@ from .drift import DriftCheck
 from .duplicates import DuplicatesCheck
 from .imbalance import ImbalanceCheck
 from .label_noise import LabelNoiseCheck
+from .label_shift import LabelShiftCheck
 from .leakage import LeakageCheck
 from .outliers import OutliersCheck
 
@@ -18,6 +19,7 @@ __all__ = [
     "LeakageCheck",
     "DriftCheck",
     "LabelNoiseCheck",
+    "LabelShiftCheck",
     "DuplicatesCheck",
     "ImbalanceCheck",
     "OutliersCheck",

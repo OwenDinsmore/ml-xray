@@ -38,6 +38,7 @@ if not report:                  # False if any ERROR finding exists
 | `label_noise` | out-of-fold confidently-wrong rows; `cleanlab` when `[noise]` is installed | Classification targets only. |
 | `duplicates` | exact duplicate rows (WARN), near-duplicate clusters (INFO) | Near-dups via a dependency-free MinHash + LSH. |
 | `imbalance` | class imbalance ratio, rare categorical levels, single-value columns | |
+| `label_shift` | ERROR on train-unseen target classes or large prior shift (TVD ≥ 0.15); WARN on TVD ≥ 0.05 or a ≥2× prevalence change; regression: KS / standardized mean difference / sd ratio / out-of-range share | Needs a `split` and `target`; shifts must be significant (p < 0.01) **and** large. `detail["log_prior_ratio"]` is the logit offset for the new priors. |
 | `outliers` | robust-z / IQR outliers, high-null columns, constant columns, out-of-range | Declared ranges via `OutliersCheck(ranges=...)`. |
 
 ## Extending with a custom check
