@@ -37,12 +37,38 @@ def categorical_columns(df: pd.DataFrame, exclude: str | None = None) -> list[st
     return cols
 
 
+#: Most distinct integer values a target may take and still be read as class labels.
+MAX_INFERRED_CLASSES = 20
+#: Minimum average rows per distinct value for an integer target to be read as labels.
+MIN_ROWS_PER_CLASS = 5
+
+
+def _is_integral(y: pd.Series) -> bool:
+    """Return ``True`` if every (non-null) value of numeric ``y`` is a whole number."""
+    if pd.api.types.is_integer_dtype(y):
+        return True
+    values = y.to_numpy(dtype=float)
+    return bool(np.all(np.isfinite(values)) and np.all(values == np.round(values)))
+
+
 def infer_task(y: pd.Series) -> str:
     """Infer the learning task from a target column.
 
-    Uses a simple heuristic: a float dtype with many distinct values is treated
-    as regression; everything else (integers with few levels, strings, booleans,
-    categoricals) is treated as classification.
+    Heuristic:
+
+    * non-numeric targets (strings, booleans, categoricals) are classification;
+    * integer-valued targets -- integer dtypes, and floats whose values are all
+      whole numbers (e.g. integer labels upcast to float by a missing value) --
+      are classification when they take at most ``MAX_INFERRED_CLASSES`` (20)
+      distinct values with, on average, at least ``MIN_ROWS_PER_CLASS`` (5)
+      rows per value (two distinct values are always classification);
+    * floats with fractional values are regression unless they take very few
+      distinct values (at most ``max(2, min(20, 5% of rows))``).
+
+    The per-class threshold scales with the number of distinct values rather
+    than with a fixed fraction of the rows, so small labelled datasets (e.g. a
+    10-class problem with 100 rows) are not mistaken for regression. Pass
+    ``task=`` explicitly to override the guess.
 
     Parameters
     ----------
@@ -56,18 +82,19 @@ def infer_task(y: pd.Series) -> str:
     """
     y = y.dropna()
     n = len(y)
-    n_unique = y.nunique()
     if n == 0:
         return "classification"
     if not is_numeric(y):
         return "classification"
-    if pd.api.types.is_float_dtype(y):
-        # Floats that only take a couple of values are really labels.
-        if n_unique <= max(2, min(20, int(0.05 * n))):
+    n_unique = y.nunique()
+    if n_unique <= 2:
+        return "classification"
+    if _is_integral(y):
+        if n_unique <= MAX_INFERRED_CLASSES and n >= MIN_ROWS_PER_CLASS * n_unique:
             return "classification"
         return "regression"
-    # Integer-like: few distinct levels -> classification, otherwise regression.
-    if n_unique <= max(2, min(20, int(0.05 * n))):
+    # Fractional floats that only take a handful of values are really labels.
+    if n_unique <= max(2, min(MAX_INFERRED_CLASSES, int(0.05 * n))):
         return "classification"
     return "regression"
 
