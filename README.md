@@ -53,7 +53,7 @@ model object.
 
 | Stage | Module | What it does |
 | --- | --- | --- |
-| Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
+| Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers, column types. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
 
@@ -82,6 +82,13 @@ row indices where applicable.
   columns.
 - **outliers** — robust-z / IQR numeric outliers, high-null-fraction columns,
   and constant columns.
+- **types** — column type hygiene: numbers stored as text (`"1,234"`, `"$5"`,
+  `"12%"`; a regression target stored this way is an ERROR because it would be
+  treated as one class per value), `object` columns mixing Python types (`1`
+  vs `"1"`), category levels that differ only in case/whitespace (`"EU"` /
+  `"eu"` / `" EU"`; ERROR on a classification target, where it splits a class),
+  and row-identifier features (consecutive integer index, `Unnamed: 0`,
+  `*_id`, all-unique strings).
 
 ### `ml_xray.slices` — slice discovery (Phase 2)
 
