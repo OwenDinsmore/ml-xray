@@ -12,6 +12,7 @@ from .duplicates import DuplicatesCheck
 from .imbalance import ImbalanceCheck
 from .label_noise import LabelNoiseCheck
 from .leakage import LeakageCheck
+from .missingness import MissingnessCheck
 from .outliers import OutliersCheck
 
 __all__ = [
@@ -21,4 +22,5 @@ __all__ = [
     "DuplicatesCheck",
     "ImbalanceCheck",
     "OutliersCheck",
+    "MissingnessCheck",
 ]

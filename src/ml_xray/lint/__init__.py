@@ -30,6 +30,7 @@ from .checks import (
     ImbalanceCheck,
     LabelNoiseCheck,
     LeakageCheck,
+    MissingnessCheck,
     OutliersCheck,
 )
 from .linter import Linter, LintReport
@@ -50,4 +51,5 @@ __all__ = [
     "DuplicatesCheck",
     "ImbalanceCheck",
     "OutliersCheck",
+    "MissingnessCheck",
 ]
