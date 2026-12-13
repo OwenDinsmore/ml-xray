@@ -39,6 +39,7 @@ if not report:                  # False if any ERROR finding exists
 | `duplicates` | exact duplicate rows (WARN), near-duplicate clusters (INFO) | Near-dups via a dependency-free MinHash + LSH. |
 | `imbalance` | class imbalance ratio, rare categorical levels, single-value columns | |
 | `outliers` | robust-z / IQR outliers, high-null columns, constant columns, out-of-range | Declared ranges via `OutliersCheck(ranges=...)`. |
+| `missingness` | target-predictive missingness (WARN at TVD / \|rank-biserial\| ≥ 0.1, ERROR when it nearly determines the target), missing-rate shift across splits (ERROR if a feature is absent from a split), co-missing column groups (INFO), missing target (WARN; INFO for unlabeled splits) | Bonferroni-corrected; tune with `MissingnessCheck(alpha=..., min_group=...)`. |
 
 ## Extending with a custom check
 

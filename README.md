@@ -53,7 +53,7 @@ model object.
 
 | Stage | Module | What it does |
 | --- | --- | --- |
-| Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
+| Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers, missingness. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
 
@@ -82,6 +82,12 @@ row indices where applicable.
   columns.
 - **outliers** — robust-z / IQR numeric outliers, high-null-fraction columns,
   and constant columns.
+- **missingness** — missing-value *patterns*: missingness that predicts the
+  target (missing-not-at-random; chi-square / Mann–Whitney with Bonferroni
+  correction, ERROR when it nearly determines the label — usually a leak),
+  missing-rate shift between splits (invisible to drift, which drops nulls),
+  columns missing on exactly the same rows, and missing target values
+  (INFO when confined to an unlabeled split).
 
 ### `ml_xray.slices` — slice discovery (Phase 2)
 

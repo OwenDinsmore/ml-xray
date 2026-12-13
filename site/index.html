@@ -370,7 +370,7 @@
       <div class="stage">
         <span class="tag">Pre-training · dataset QA</span>
         <h3>Lint the data before it poisons the model</h3>
-        <p>Leakage, distribution drift, mislabeled rows, duplicates, imbalance, and outliers —
+        <p>Leakage, distribution drift, mislabeled rows, duplicates, imbalance, outliers, and informative missingness —
           each a structured finding with a severity, the offending column, and the exact rows.</p>
         <div class="mods"><span class="chip">ml_xray.lint</span></div>
       </div>
@@ -420,7 +420,7 @@
 
     <div class="panel">
       <div>
-        <span class="num">6 CHECKS</span>
+        <span class="num">7 CHECKS</span>
         <h3>Catch the silent data killers</h3>
         <p>Opinionated toward the problems that actually degrade a trained model — not exhaustive statistics.</p>
         <ul class="feat">
@@ -430,6 +430,7 @@
           <li><b>duplicates</b> — exact rows and MinHash/LSH near-duplicate clusters</li>
           <li><b>imbalance</b> — class ratio, rare levels, single-value columns</li>
           <li><b>outliers</b> — robust-z / IQR, high-null and constant columns</li>
+          <li><b>missingness</b> — missingness that predicts the target, null-rate shift across splits</li>
         </ul>
       </div>
       <div class="viz">
