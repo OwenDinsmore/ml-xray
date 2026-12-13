@@ -61,6 +61,11 @@ class EmbedDiffReport:
         Row ids in the original order.
     k : int
         Neighborhood size used.
+    projector : str
+        2D projector used by :meth:`plot_projection` / the HTML report scatter.
+    align : str
+        Cross-space alignment applied before projecting (``"procrustes"`` or
+        ``"none"``).
     """
 
     neighbor_overlap: float = float("nan")
@@ -69,6 +74,8 @@ class EmbedDiffReport:
     movers: list = field(default_factory=list)
     ids: list = field(default_factory=list)
     k: int = 0
+    projector: str = "auto"
+    align: str = "procrustes"
     _emb_a: np.ndarray | None = field(default=None, repr=False)
     _emb_b: np.ndarray | None = field(default=None, repr=False)
 
@@ -137,6 +144,11 @@ class EmbeddingDiff:
         2D projector for the report scatter.
     n_clusters : int
         Number of clusters for the cluster-stability (ARI) metric.
+
+    Raises
+    ------
+    ValueError
+        If ``align`` or ``projector`` is not a recognised value.
     """
 
     def __init__(
@@ -147,6 +159,9 @@ class EmbeddingDiff:
         projector: str = "auto",
         n_clusters: int = 8,
     ) -> None:
+        from .project import validate_projection_options
+
+        validate_projection_options(projector, align)
         self.k = k
         self.align = align
         self.projector = projector
@@ -208,6 +223,8 @@ class EmbeddingDiff:
             movers=movers,
             ids=ids_list,
             k=min(self.k, max(n - 1, 0)),
+            projector=self.projector,
+            align=self.align,
             _emb_a=a,
             _emb_b=b,
         )

@@ -361,7 +361,11 @@ def embed_projection_figure(report: EmbedDiffReport, *, seed: int = 0):
     from .embed.project import project_2d
 
     proj_a, proj_b = project_2d(
-        report._emb_a, report._emb_b, projector=report_projector(report), seed=seed
+        report._emb_a,
+        report._emb_b,
+        projector=report_projector(report),
+        align=getattr(report, "align", "procrustes"),
+        seed=seed,
     )
     drift = report.per_point_drift
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.5), sharex=True, sharey=True)
@@ -376,8 +380,8 @@ def embed_projection_figure(report: EmbedDiffReport, *, seed: int = 0):
 
 
 def report_projector(report: EmbedDiffReport) -> str:
-    """Best-effort projector choice for a report (kept simple: auto)."""
-    return "auto"
+    """Projector configured on the :class:`EmbeddingDiff` that produced ``report``."""
+    return getattr(report, "projector", "auto")
 
 
 def _projection_data_uri(report: EmbedDiffReport) -> str | None:
