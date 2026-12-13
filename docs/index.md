@@ -39,6 +39,7 @@ if not report:                  # False if any ERROR finding exists
 | `duplicates` | exact duplicate rows (WARN), near-duplicate clusters (INFO) | Near-dups via a dependency-free MinHash + LSH. |
 | `imbalance` | class imbalance ratio, rare categorical levels, single-value columns | |
 | `outliers` | robust-z / IQR outliers, high-null columns, constant columns, out-of-range | Declared ranges via `OutliersCheck(ranges=...)`. |
+| `types` | numbers stored as text (WARN; ERROR for a high-cardinality target; INFO when code-like: leading zeros or ≤10 levels), mixed Python types (WARN), case/whitespace variant levels (WARN; ERROR on a classification target), row-identifier features (WARN) | `parse_number()` accepts `$`/`€`/`£`/`¥`, `,` thousands groups, `%`, `(1,234)` negatives; levels grouped by `normalize_level()` (trim, collapse whitespace, casefold). |
 
 ## Extending with a custom check
 
