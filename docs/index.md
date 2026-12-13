@@ -39,6 +39,7 @@ if not report:                  # False if any ERROR finding exists
 | `duplicates` | exact duplicate rows (WARN), near-duplicate clusters (INFO) | Near-dups via a dependency-free MinHash + LSH. |
 | `imbalance` | class imbalance ratio, rare categorical levels, single-value columns | |
 | `outliers` | robust-z / IQR outliers, high-null columns, constant columns, out-of-range | Declared ranges via `OutliersCheck(ranges=...)`. |
+| `redundancy` | duplicate columns and one-to-one relabelled columns (WARN), numeric pairs with \|Pearson\| or \|Spearman\| ≥ 0.95 (INFO, WARN ≥ 0.99), multicollinearity VIF ≥ 10 (INFO, WARN when R² ≥ 0.999) | Target excluded; each dependency reported once. Thresholds via `RedundancyCheck(corr_threshold=..., vif_threshold=...)`. |
 
 ## Extending with a custom check
 
