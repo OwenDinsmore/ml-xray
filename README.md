@@ -29,6 +29,8 @@ report = Linter(target="y").run(df, split=df["split"])
 
 print(report.worst(5))       # the 5 most severe findings
 report.to_html("report.html")
+report.to_frame()            # one row per finding, most severe first (pandas)
+report.to_markdown()         # GitHub-flavoured summary for PR comments / job summaries
 
 if not report:               # False if any ERROR finding exists
     raise SystemExit("data quality gate failed")
@@ -145,10 +147,19 @@ pip install "ml-xray[all]"          # everything
 ## CLI
 
 ```bash
-ml-xray lint DATA --target y [--split col] [--fail-on error] [--html out.html]
+ml-xray lint DATA --target y [--split col] [--fail-on error] [--html out.html] [--markdown out.md|-]
 ml-xray slices PREDS [--features cols] [--metric auto] [--html out.html]
 ml-xray embed-diff A.npy B.npy [--ids ids.csv] [-k 10] [--html out.html]
 ml-xray report --lint DATA --target y --slices PREDS --embed A.npy B.npy --html out.html
+```
+
+`--markdown` writes the same summary as `LintReport.to_markdown()` (severity
+counts plus a findings table, cells escaped so messages can't break it); pass `-`
+for stdout. When the path is `$GITHUB_STEP_SUMMARY` it is appended to rather than
+overwritten, so a CI step can publish the lint result as the job summary:
+
+```yaml
+- run: ml-xray lint data.csv --target y --fail-on error --markdown "$GITHUB_STEP_SUMMARY"
 ```
 
 `PREDS` is a CSV with `y_true,y_pred[,y_proba]` columns plus the feature columns

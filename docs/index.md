@@ -24,6 +24,8 @@ for finding in report.worst(10):
     print(finding.severity.name, finding.check, finding.column, "-", finding.message)
 
 report.to_html("report.html")   # single self-contained HTML file
+report.to_frame()               # findings as a pandas DataFrame, most severe first
+report.to_markdown()            # Markdown summary (PR comment / $GITHUB_STEP_SUMMARY)
 
 if not report:                  # False if any ERROR finding exists
     raise SystemExit("data quality gate failed")

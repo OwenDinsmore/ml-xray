@@ -8,6 +8,7 @@ a clear "not yet implemented" message until their phases land.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Sequence
 
@@ -44,6 +45,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_lint.add_argument("--html", default=None, help="Write an HTML report to this path.")
     p_lint.add_argument("--json", default=None, help="Write the report dict as JSON to this path.")
+    p_lint.add_argument(
+        "--markdown",
+        default=None,
+        help="Write a Markdown summary to this path ('-' for stdout), e.g. $GITHUB_STEP_SUMMARY.",
+    )
     p_lint.add_argument("--seed", type=int, default=0, help="Seed for stochastic checks.")
     p_lint.set_defaults(func=_cmd_lint)
 
@@ -127,6 +133,15 @@ def _cmd_lint(args: argparse.Namespace) -> int:
         with open(args.json, "w", encoding="utf-8") as fh:
             json.dump(report.to_dict(), fh, indent=2, default=str)
         print(f"wrote JSON report to {args.json}")
+    if args.markdown:
+        md = report.to_markdown()
+        if args.markdown == "-":
+            sys.stdout.write(md)
+        else:
+            mode = "a" if _is_step_summary(args.markdown) else "w"
+            with open(args.markdown, mode, encoding="utf-8") as fh:
+                fh.write(md)
+            print(f"wrote Markdown report to {args.markdown}")
 
     if args.fail_on is not None:
         from .lint.base import Severity
@@ -136,6 +151,12 @@ def _cmd_lint(args: argparse.Namespace) -> int:
             print(f"gate failed: findings at or above {args.fail_on.upper()}", file=sys.stderr)
             return 1
     return 0
+
+
+def _is_step_summary(path: str) -> bool:
+    """True when ``path`` is GitHub Actions' job summary file (append, don't clobber)."""
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    return bool(summary) and os.path.abspath(summary) == os.path.abspath(path)
 
 
 def _load_preds(path: str, features: str | None):
