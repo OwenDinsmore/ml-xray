@@ -51,7 +51,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_slices = sub.add_parser("slices", help="Slice discovery / error analysis.")
     p_slices.add_argument("preds", help="CSV with columns y_true,y_pred[,y_proba] plus features.")
     p_slices.add_argument("--features", default=None, help="Comma-separated feature columns.")
-    p_slices.add_argument("--metric", default="auto", help="f1/accuracy/mse/mae/auto.")
+    p_slices.add_argument(
+        "--metric",
+        default="auto",
+        help="accuracy/f1/mse/mae/log_loss/brier/auto.",
+    )
     p_slices.add_argument("--max-depth", type=int, default=2, help="Max features per slice.")
     p_slices.add_argument("--min-support", type=int, default=30, help="Min rows per slice.")
     p_slices.add_argument("--top-k", type=int, default=20, help="Number of slices to report.")
@@ -168,7 +172,12 @@ def _cmd_slices(args: argparse.Namespace) -> int:
         max_depth=args.max_depth,
         min_support=args.min_support,
         top_k=args.top_k,
-    ).fit(X, y_true, y_pred, y_proba)
+    )
+    try:
+        finder.fit(X, y_true, y_pred, y_proba)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     report = finder.report()
 
     print(

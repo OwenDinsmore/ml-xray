@@ -3,7 +3,10 @@
 Provides:
 
 - :func:`resolve_metric` -- turn a metric name (or ``"auto"``) into a scoring
-  callable that knows whether higher is better;
+  callable that knows whether higher is better and how to score each row;
+- :func:`row_losses` -- the per-row loss behind a metric (0/1 error, squared or
+  absolute error, per-row log loss or Brier score), so the significance test
+  and error-guided binning look at the same quantity the metric averages;
 - :func:`slice_pvalue` -- test whether a slice's per-row loss differs from the
   rest of the data (two-proportion z-test for classification, Welch's t-test for
   regression);
@@ -25,7 +28,15 @@ from sklearn.metrics import (
     mean_squared_error,
 )
 
-__all__ = ["Metric", "resolve_metric", "slice_pvalue", "benjamini_hochberg"]
+__all__ = [
+    "Metric",
+    "resolve_metric",
+    "row_losses",
+    "slice_pvalue",
+    "benjamini_hochberg",
+]
+
+_EPS = 1e-15
 
 
 @dataclass
@@ -40,11 +51,23 @@ class Metric:
         ``(y_true, y_pred, y_proba) -> float``.
     greater_is_better : bool
         Whether a larger score means a better model on that slice.
+    row_loss : callable, optional
+        ``(y_true, y_pred, y_proba, classes) -> ndarray`` per-row loss (larger
+        is worse). Drives slice significance and error-guided binning. When
+        ``None`` the 0/1 error (classification) or absolute error (regression)
+        is used.
+    needs_proba : bool
+        The metric is computed from predicted probabilities (``y_proba``) and
+        is the mean of ``row_loss``; slice scores are then averaged from
+        per-row losses computed once on the full data, so the class columns of
+        a 2-D ``y_proba`` stay aligned even in slices that miss a class.
     """
 
     name: str
     fn: Callable[..., float]
     greater_is_better: bool
+    row_loss: Callable[..., np.ndarray] | None = None
+    needs_proba: bool = False
 
     def __call__(self, y_true, y_pred, y_proba=None) -> float:
         return float(self.fn(y_true, y_pred, y_proba))
@@ -58,12 +81,134 @@ def _f1(y_true, y_pred, _y_proba=None) -> float:
         return float(f1_score(y_true, y_pred, average="macro", zero_division=0))
 
 
+def _zero_one(y_true, y_pred, _y_proba=None, _classes=None) -> np.ndarray:
+    return (np.asarray(y_true) != np.asarray(y_pred)).astype(float)
+
+
+def _squared(y_true, y_pred, _y_proba=None, _classes=None) -> np.ndarray:
+    return (np.asarray(y_true, dtype=float) - np.asarray(y_pred, dtype=float)) ** 2
+
+
+def _absolute(y_true, y_pred, _y_proba=None, _classes=None) -> np.ndarray:
+    return np.abs(np.asarray(y_true, dtype=float) - np.asarray(y_pred, dtype=float))
+
+
+def _proba_matrix(y_true, y_proba, classes) -> tuple[np.ndarray, np.ndarray]:
+    """Validate ``y_proba`` and return ``(P, onehot)`` with matching columns.
+
+    A 1-D ``y_proba`` is the probability of the positive class of a binary
+    problem -- the larger of the (sorted) ``classes``. A 2-D ``y_proba`` has one
+    column per class in ``classes`` order (``numpy.unique(y_true)`` by default,
+    which is scikit-learn's ``predict_proba`` column order).
+    """
+    if y_proba is None:
+        raise ValueError("this metric needs predicted probabilities: pass y_proba")
+    y_true = np.asarray(y_true)
+    proba = np.asarray(y_proba, dtype=float)
+    n = len(y_true)
+    if proba.shape[0] != n:
+        raise ValueError(f"y_proba has {proba.shape[0]} rows but y_true has {n}")
+    if not np.all(np.isfinite(proba)):
+        raise ValueError("y_proba contains NaN or infinite values")
+    if np.any(proba < 0) or np.any(proba > 1):
+        raise ValueError("y_proba must lie in [0, 1]")
+    classes = np.unique(y_true) if classes is None else np.asarray(classes)
+    unknown = ~np.isin(y_true, classes)
+    if unknown.any():
+        bad = sorted({str(v) for v in y_true[unknown]})[:5]
+        raise ValueError(f"y_true contains labels not in classes: {', '.join(bad)}")
+
+    if proba.ndim == 1 or (proba.ndim == 2 and proba.shape[1] == 1):
+        if len(classes) > 2:
+            raise ValueError(
+                f"1-D y_proba needs a binary target, got {len(classes)} classes; "
+                "pass an (n, n_classes) probability matrix instead"
+            )
+        p1 = proba.reshape(-1)
+        positive = classes[-1] if len(classes) else None
+        y1 = (y_true == positive).astype(float)
+        return np.column_stack([1.0 - p1, p1]), np.column_stack([1.0 - y1, y1])
+
+    if proba.ndim != 2:
+        raise ValueError("y_proba must be 1-D or 2-D")
+    if proba.shape[1] != len(classes):
+        raise ValueError(
+            f"y_proba has {proba.shape[1]} columns but there are {len(classes)} classes "
+            f"({', '.join(map(str, classes[:5]))}); pass classes= in column order"
+        )
+    onehot = (y_true[:, None] == classes[None, :]).astype(float)
+    return proba, onehot
+
+
+def _log_loss_rows(y_true, _y_pred, y_proba, classes=None) -> np.ndarray:
+    proba, onehot = _proba_matrix(y_true, y_proba, classes)
+    # Renormalise rows (as scikit-learn does) so the score is a true log loss.
+    sums = proba.sum(axis=1, keepdims=True)
+    proba = np.divide(proba, sums, out=np.full_like(proba, 1.0 / proba.shape[1]), where=sums > 0)
+    p_true = np.clip((proba * onehot).sum(axis=1), _EPS, 1.0)
+    return -np.log(p_true)
+
+
+def _brier_rows(y_true, _y_pred, y_proba, classes=None) -> np.ndarray:
+    proba, onehot = _proba_matrix(y_true, y_proba, classes)
+    sq = ((proba - onehot) ** 2).sum(axis=1)
+    # Binary: (p - y)^2, the usual definition; the two-column sum is twice that.
+    # Multiclass: the original (unhalved) Brier score. Both match scikit-learn.
+    return sq / 2.0 if proba.shape[1] == 2 else sq
+
+
+def _mean_of(row_loss):
+    def fn(y_true, y_pred, y_proba=None) -> float:
+        return float(np.mean(row_loss(y_true, y_pred, y_proba)))
+
+    return fn
+
+
 _BUILTINS: dict[str, Metric] = {
-    "accuracy": Metric("accuracy", lambda yt, yp, pp=None: accuracy_score(yt, yp), True),
-    "f1": Metric("f1", _f1, True),
-    "mse": Metric("mse", lambda yt, yp, pp=None: mean_squared_error(yt, yp), False),
-    "mae": Metric("mae", lambda yt, yp, pp=None: mean_absolute_error(yt, yp), False),
+    "accuracy": Metric("accuracy", lambda yt, yp, pp=None: accuracy_score(yt, yp), True, _zero_one),
+    "f1": Metric("f1", _f1, True, _zero_one),
+    "mse": Metric("mse", lambda yt, yp, pp=None: mean_squared_error(yt, yp), False, _squared),
+    "mae": Metric("mae", lambda yt, yp, pp=None: mean_absolute_error(yt, yp), False, _absolute),
+    "log_loss": Metric("log_loss", _mean_of(_log_loss_rows), False, _log_loss_rows, True),
+    "brier": Metric("brier", _mean_of(_brier_rows), False, _brier_rows, True),
 }
+
+
+def row_losses(
+    metric: Metric,
+    y_true,
+    y_pred,
+    y_proba=None,
+    *,
+    task: str = "classification",
+    classes=None,
+) -> np.ndarray:
+    """Per-row loss (larger is worse) consistent with ``metric``.
+
+    Parameters
+    ----------
+    metric : Metric
+        Resolved metric (see :func:`resolve_metric`).
+    y_true, y_pred : array-like
+        Labels and predictions.
+    y_proba : array-like, optional
+        Predicted probabilities, required when ``metric.needs_proba``.
+    task : {"classification", "regression"}
+        Fallback when the metric has no ``row_loss`` (custom callables): 0/1
+        error for classification, absolute error for regression.
+    classes : array-like, optional
+        Class labels in ``y_proba`` column order.
+
+    Returns
+    -------
+    numpy.ndarray
+        Float array of length ``len(y_true)``.
+    """
+    if metric.row_loss is not None:
+        return np.asarray(metric.row_loss(y_true, y_pred, y_proba, classes), dtype=float)
+    if task == "classification":
+        return _zero_one(y_true, y_pred)
+    return _absolute(y_true, y_pred)
 
 
 def resolve_metric(metric: str | Callable, task: str | None) -> Metric:
@@ -72,7 +217,8 @@ def resolve_metric(metric: str | Callable, task: str | None) -> Metric:
     Parameters
     ----------
     metric : str or callable
-        ``"accuracy"`` / ``"f1"`` / ``"mse"`` / ``"mae"`` / ``"auto"``, or a
+        ``"accuracy"`` / ``"f1"`` / ``"mse"`` / ``"mae"`` / ``"log_loss"`` /
+        ``"brier"`` / ``"auto"``, or a
         callable ``(y_true, y_pred, y_proba) -> float`` (assumed higher-is-better).
     task : {"classification", "regression"}, optional
         Used to resolve ``"auto"`` (accuracy for classification, MSE otherwise).
@@ -113,7 +259,7 @@ def _two_proportion_pvalue(x1: int, n1: int, x2: int, n2: int) -> float:
     return float(2 * norm.sf(abs(z)))
 
 
-def slice_pvalue(in_slice: np.ndarray, loss: np.ndarray, task: str) -> float:
+def slice_pvalue(in_slice: np.ndarray, loss: np.ndarray, task: str | None = None) -> float:
     """Significance of a slice's per-row loss vs the rest of the data.
 
     Parameters
@@ -121,10 +267,13 @@ def slice_pvalue(in_slice: np.ndarray, loss: np.ndarray, task: str) -> float:
     in_slice : numpy.ndarray
         Boolean mask selecting the slice's rows.
     loss : numpy.ndarray
-        Per-row loss where larger is worse: a 0/1 error indicator for
-        classification, or the absolute error for regression.
-    task : {"classification", "regression"}
-        Chooses the test (two-proportion z-test vs Welch's t-test).
+        Per-row loss where larger is worse: a 0/1 error indicator, or a
+        continuous loss (absolute/squared error, per-row log loss, Brier).
+    task : {"classification", "regression"}, optional
+        Kept for backward compatibility. The test is chosen from the loss
+        itself: a two-proportion z-test when every loss is 0 or 1, Welch's
+        t-test otherwise -- so probabilistic metrics on a classification task
+        are tested as the continuous losses they are.
 
     Returns
     -------
@@ -136,7 +285,8 @@ def slice_pvalue(in_slice: np.ndarray, loss: np.ndarray, task: str) -> float:
     n1, n2 = int(in_slice.sum()), int(rest.sum())
     if n1 == 0 or n2 == 0:
         return 1.0
-    if task == "classification":
+    loss = np.asarray(loss, dtype=float)
+    if np.isin(loss, (0.0, 1.0)).all():
         x1 = int(loss[in_slice].sum())
         x2 = int(loss[rest].sum())
         return _two_proportion_pvalue(x1, n1, x2, n2)
