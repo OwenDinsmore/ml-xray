@@ -39,6 +39,7 @@ if not report:                  # False if any ERROR finding exists
 | `duplicates` | exact duplicate rows (WARN), near-duplicate clusters (INFO) | Near-dups via a dependency-free MinHash + LSH. |
 | `imbalance` | class imbalance ratio, rare categorical levels, single-value columns | |
 | `outliers` | robust-z / IQR outliers, high-null columns, constant columns, out-of-range | Declared ranges via `OutliersCheck(ranges=...)`. |
+| `temporal` | WARN when a split interleaves in time (look-ahead fraction ≥ 0.2) and the target trends, or when the eval split precedes train; INFO for boundary-leaking rows, raw-timestamp extrapolation, and target trends over time (no split) | Date columns = `datetime64` or consistently-parsed date strings; restrict with `TemporalCheck(columns=[...])`. `drift` skips these columns. |
 
 ## Extending with a custom check
 
