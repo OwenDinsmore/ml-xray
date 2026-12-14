@@ -27,6 +27,7 @@ from .base import (
 from .checks import (
     DriftCheck,
     DuplicatesCheck,
+    GroupLeakageCheck,
     ImbalanceCheck,
     LabelNoiseCheck,
     LeakageCheck,
@@ -50,4 +51,5 @@ __all__ = [
     "DuplicatesCheck",
     "ImbalanceCheck",
     "OutliersCheck",
+    "GroupLeakageCheck",
 ]

@@ -45,6 +45,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint.add_argument("--html", default=None, help="Write an HTML report to this path.")
     p_lint.add_argument("--json", default=None, help="Write the report dict as JSON to this path.")
     p_lint.add_argument("--seed", type=int, default=0, help="Seed for stochastic checks.")
+    p_lint.add_argument(
+        "--groups",
+        default=None,
+        help=(
+            "Comma-separated entity column(s) (e.g. patient_id) the split must keep "
+            "disjoint; auto-detected from column names when omitted."
+        ),
+    )
     p_lint.set_defaults(func=_cmd_lint)
 
     # --- slices -----------------------------------------------------------
@@ -107,7 +115,22 @@ def _cmd_lint(args: argparse.Namespace) -> int:
         split = df[args.split]
         df = df.drop(columns=[args.split])
 
-    report = Linter(target=args.target).run(df, split=split, task=args.task, seed=args.seed)
+    checks = None
+    if args.groups:
+        from .lint import GroupLeakageCheck
+        from .lint.base import default_checks
+
+        groups = [g.strip() for g in args.groups.split(",") if g.strip()]
+        missing = [g for g in groups if g not in df.columns]
+        if missing:
+            print(f"error: group column(s) not found: {', '.join(missing)}", file=sys.stderr)
+            return 2
+        checks = [
+            GroupLeakageCheck(groups=groups) if c.name == GroupLeakageCheck.name else c
+            for c in default_checks()
+        ]
+
+    report = Linter(checks, target=args.target).run(df, split=split, task=args.task, seed=args.seed)
 
     counts = report.counts()
     print(

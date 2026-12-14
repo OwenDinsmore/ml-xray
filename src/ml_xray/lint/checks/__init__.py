@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from .drift import DriftCheck
 from .duplicates import DuplicatesCheck
+from .group_leakage import GroupLeakageCheck
 from .imbalance import ImbalanceCheck
 from .label_noise import LabelNoiseCheck
 from .leakage import LeakageCheck
@@ -21,4 +22,5 @@ __all__ = [
     "DuplicatesCheck",
     "ImbalanceCheck",
     "OutliersCheck",
+    "GroupLeakageCheck",
 ]
