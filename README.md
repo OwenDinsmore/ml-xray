@@ -82,6 +82,12 @@ row indices where applicable.
   columns.
 - **outliers** — robust-z / IQR numeric outliers, high-null-fraction columns,
   and constant columns.
+- **temporal** — look-ahead leakage from splits that ignore time order: the
+  *look-ahead fraction* (chance a training row is later than an evaluation row;
+  0 = forward split, 0.5 = random) flags interleaved and backwards splits,
+  lists the rows leaking across an otherwise clean boundary, and — with no split
+  — flags targets that trend over time. Date columns (`datetime64` or date
+  strings) are left out of categorical `drift`, where any split looked drifted.
 
 ### `ml_xray.slices` — slice discovery (Phase 2)
 

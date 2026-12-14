@@ -102,11 +102,17 @@ class DriftCheck(Check):
         ref_value = self._reference_split(split)
         ref_mask = (split == ref_value).to_numpy()
 
+        from .temporal import is_timeline
+
+        # Timestamps are near-unique, so as categories any split "drifts" (JSD ~1).
+        timelines = {c for c in ctx.feature_columns if not is_numeric(df[c]) and is_timeline(df[c])}
         findings: list[Finding] = []
         for other in sorted(v for v in split.dropna().unique() if v != ref_value):
             other_mask = (split == other).to_numpy()
             for col in ctx.feature_columns:
                 series = df[col]
+                if col in timelines:
+                    continue  # time order is the temporal check's job
                 ref = series[ref_mask]
                 cur = series[other_mask]
                 if is_numeric(series):
