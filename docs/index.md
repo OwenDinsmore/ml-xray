@@ -39,6 +39,7 @@ if not report:                  # False if any ERROR finding exists
 | `duplicates` | exact duplicate rows (WARN), near-duplicate clusters (INFO) | Near-dups via a dependency-free MinHash + LSH. |
 | `imbalance` | class imbalance ratio, rare categorical levels, single-value columns | |
 | `outliers` | robust-z / IQR outliers, high-null columns, constant columns, out-of-range | Declared ranges via `OutliersCheck(ranges=...)`. |
+| `group_leakage` | entities (patient / user / session ids) spanning train and test: ERROR when declared via `groups=` or when the entity alone explains ≥50% of the target (chance-corrected), else WARN; `grouped_rows` reminder without a split | Columns auto-detected by name (`patient_id`, `userId`, `customer`, ...) or passed as `GroupLeakageCheck(groups="mrn")` / `ml-xray lint --groups mrn`. Reports per-split shared-row counts and the rows involved. |
 
 ## Extending with a custom check
 

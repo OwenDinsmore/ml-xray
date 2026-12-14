@@ -53,7 +53,7 @@ model object.
 
 | Stage | Module | What it does |
 | --- | --- | --- |
-| Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
+| Pre-training | `ml_xray.lint` | Dataset QA: leakage, group leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
 
@@ -69,6 +69,13 @@ row indices where applicable.
 - **leakage** — feature/target correlation ≈ 1, features that deterministically
   predict the target, and duplicate rows shared across a train/test split (the
   most common silent leak).
+- **group_leakage** — the same entity (patient, user, session, customer...)
+  appearing in both train and test, which row-level overlap misses because the
+  rows differ. Group columns are auto-detected from entity-like names or passed
+  explicitly (`GroupLeakageCheck(groups="mrn")`, `--groups mrn`); findings
+  report the evaluation rows sharing an entity with another split and how much
+  of the target the entity alone explains (chance-corrected), i.e. whether a
+  model can memorise `entity -> label`.
 - **drift** — per-column train-vs-test distribution drift via PSI, the
   Kolmogorov–Smirnov test (numeric), and Jensen–Shannon divergence
   (categorical).
@@ -145,7 +152,7 @@ pip install "ml-xray[all]"          # everything
 ## CLI
 
 ```bash
-ml-xray lint DATA --target y [--split col] [--fail-on error] [--html out.html]
+ml-xray lint DATA --target y [--split col] [--groups id_col] [--fail-on error] [--html out.html]
 ml-xray slices PREDS [--features cols] [--metric auto] [--html out.html]
 ml-xray embed-diff A.npy B.npy [--ids ids.csv] [-k 10] [--html out.html]
 ml-xray report --lint DATA --target y --slices PREDS --embed A.npy B.npy --html out.html
