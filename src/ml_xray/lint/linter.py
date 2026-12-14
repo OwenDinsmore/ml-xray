@@ -165,6 +165,103 @@ class LintReport:
             "findings": [f.to_dict() for f in self.findings],
         }
 
+    def to_frame(self) -> pd.DataFrame:
+        """Return the findings as a :class:`pandas.DataFrame`, most severe first.
+
+        One row per finding with columns ``check``, ``severity`` (name),
+        ``severity_level`` (int, higher is worse), ``column``, ``message``,
+        ``n_rows`` (rows the finding points at; 0 when none) and ``detail``
+        (the raw detail dict). Handy for filtering, grouping by check, or
+        diffing two runs. An empty report gives an empty frame with the same
+        columns.
+        """
+        columns = ["check", "severity", "severity_level", "column", "message", "n_rows", "detail"]
+        ordered = self.worst(len(self.findings))
+        records = [
+            {
+                "check": f.check,
+                "severity": f.severity.name,
+                "severity_level": int(f.severity),
+                "column": f.column,
+                "message": f.message,
+                "n_rows": len(f.rows or []),
+                "detail": dict(f.detail),
+            }
+            for f in ordered
+        ]
+        frame = pd.DataFrame.from_records(records, columns=columns)
+        return frame.astype({"severity_level": "int64", "n_rows": "int64"})
+
+    def to_markdown(self, max_findings: int | None = 50, *, title: str = "ml-xray lint") -> str:
+        """Render the report as GitHub-flavoured Markdown.
+
+        Suitable for a pull-request comment or ``$GITHUB_STEP_SUMMARY``: a
+        one-line run summary, a severity count table, and a findings table
+        sorted most severe first. Pipes, backticks and newlines in messages and
+        column names are escaped so they cannot break the table.
+
+        Parameters
+        ----------
+        max_findings : int or None
+            Maximum number of findings to list (default 50). ``None`` lists
+            all; any omitted findings are summarised in a trailing note.
+        title : str
+            Heading text.
+
+        Returns
+        -------
+        str
+            The Markdown document (ends with a newline).
+        """
+        if max_findings is not None and max_findings < 0:
+            raise ValueError(f"max_findings must be >= 0 or None, got {max_findings}")
+        counts = self.counts()
+        status = "FAIL" if not self else "PASS"
+        lines = [f"## {_md_cell(title)}", ""]
+
+        summary = [f"**{status}**", f"{len(self.findings)} findings"]
+        if "n_rows" in self.meta and "n_columns" in self.meta:
+            summary.append(f"{self.meta['n_rows']} rows × {self.meta['n_columns']} columns")
+        if self.meta.get("target") is not None:
+            summary.append(f"target `{_md_code(self.meta['target'])}`")
+        if self.meta.get("task"):
+            summary.append(f"task {self.meta['task']}")
+        if "has_split" in self.meta:
+            summary.append("with split" if self.meta["has_split"] else "no split")
+        lines += [" · ".join(summary), ""]
+
+        lines += ["| Severity | Count |", "|---|---:|"]
+        for sev in sorted(Severity, reverse=True):
+            lines.append(f"| {sev.name} | {counts[sev.name]} |")
+        lines.append("")
+
+        if not self.findings:
+            lines.append("No findings.")
+            return "\n".join(lines) + "\n"
+
+        limit = len(self.findings) if max_findings is None else max_findings
+        shown = self.worst(limit)
+        if shown:
+            lines += ["| Severity | Check | Column | Rows | Message |", "|---|---|---|---:|---|"]
+            for f in shown:
+                col = f"`{_md_code(f.column)}`" if f.column else ""
+                n_rows = len(f.rows) if f.rows else ""
+                lines.append(
+                    f"| {f.severity.name} | {_md_cell(f.check)} | {col} | {n_rows} | "
+                    f"{_md_cell(f.message)} |"
+                )
+            lines.append("")
+        omitted = len(self.findings) - len(shown)
+        if omitted:
+            rest = self.worst(len(self.findings))[len(shown) :]
+            parts = [
+                f"{n} {sev.name}"
+                for sev in sorted(Severity, reverse=True)
+                if (n := sum(f.severity == sev for f in rest))
+            ]
+            lines.append(f"_{omitted} more findings not shown ({', '.join(parts)})._")
+        return "\n".join(lines).rstrip("\n") + "\n"
+
     def to_html(self, path: str) -> None:
         """Render the report to a single self-contained HTML file.
 
@@ -195,3 +292,16 @@ class LintReport:
             f"LintReport(findings={len(self.findings)}, "
             f"ERROR={c['ERROR']}, WARN={c['WARN']}, INFO={c['INFO']})"
         )
+
+
+def _md_cell(text: object) -> str:
+    """Escape text for a single Markdown table cell (one line, no stray pipes)."""
+    out = " ".join(str(text).split())
+    out = out.replace("\\", "\\\\").replace("|", "\\|")
+    return out.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _md_code(text: object) -> str:
+    """Make text safe inside a single-backtick code span within a table cell."""
+    out = " ".join(str(text).split()).replace("`", "'")
+    return out.replace("|", "\\|")
