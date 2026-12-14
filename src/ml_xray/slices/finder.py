@@ -32,7 +32,7 @@ import pandas as pd
 
 from ..lint._util import infer_task
 from .binning import discretize
-from .metrics import Metric, benjamini_hochberg, resolve_metric, slice_pvalue
+from .metrics import Metric, benjamini_hochberg, resolve_metric, row_losses, slice_pvalue
 
 __all__ = ["Slice", "SliceReport", "SliceFinder"]
 
@@ -156,9 +156,13 @@ class SliceFinder:
     Parameters
     ----------
     metric : str or callable
-        ``"f1"`` / ``"accuracy"`` / ``"mse"`` / ``"mae"``, a callable
-        ``(y_true, y_pred, y_proba) -> float``, or ``"auto"`` (accuracy for
-        classification, MSE for regression).
+        ``"f1"`` / ``"accuracy"`` / ``"mse"`` / ``"mae"``, the probabilistic
+        ``"log_loss"`` / ``"brier"`` (need ``y_proba``; find slices where the
+        model is over-confident or miscalibrated even if its argmax is right),
+        a callable ``(y_true, y_pred, y_proba) -> float``, or ``"auto"``
+        (accuracy for classification, MSE for regression). Significance is
+        tested on the metric's own per-row loss (squared error for MSE,
+        per-row log loss for ``log_loss``, ...).
     max_depth : int
         Maximum number of features combined per slice predicate.
     min_support : int
@@ -197,6 +201,7 @@ class SliceFinder:
         y_proba: Sequence | np.ndarray | None = None,
         *,
         task: str | None = None,
+        classes: Sequence | np.ndarray | None = None,
     ) -> SliceFinder:
         """Search for underperforming slices over ``X``.
 
@@ -207,9 +212,14 @@ class SliceFinder:
         y_true, y_pred : array-like
             Ground-truth labels and model predictions, row-aligned to ``X``.
         y_proba : array-like, optional
-            Predicted probabilities/scores, when the metric needs them.
+            Predicted probabilities/scores, when the metric needs them. For
+            ``"log_loss"`` / ``"brier"``: a 1-D positive-class probability for
+            a binary target, or an ``(n, n_classes)`` matrix.
         task : {"classification", "regression"}, optional
             Learning task; inferred from ``y_true`` when omitted.
+        classes : array-like, optional
+            Class labels in ``y_proba`` column order. Defaults to
+            ``numpy.unique(y_true)`` (scikit-learn's ``predict_proba`` order).
 
         Returns
         -------
@@ -226,13 +236,16 @@ class SliceFinder:
 
         task = task or infer_task(pd.Series(y_true))
         metric = resolve_metric(self.metric, task)
-        baseline = metric(y_true, y_pred, proba)
+        if metric.needs_proba and proba is None:
+            raise ValueError(f"metric {metric.name!r} needs predicted probabilities (y_proba)")
 
-        # Per-row loss (larger = worse) drives significance and tree binning.
-        if task == "classification":
-            loss = (y_true != y_pred).astype(float)
+        # Per-row loss (larger = worse) drives significance and tree binning;
+        # it is the quantity the metric averages, so tests and scores agree.
+        loss = row_losses(metric, y_true, y_pred, proba, task=task, classes=classes)
+        if metric.needs_proba:
+            baseline = float(loss.mean())
         else:
-            loss = np.abs(y_true.astype(float) - y_pred.astype(float))
+            baseline = metric(y_true, y_pred, proba)
 
         binned = discretize(X, n_bins=self.n_bins, rare_min_count=self.min_support, error=loss)
         items = self._depth1_items(binned)
@@ -272,7 +285,10 @@ class SliceFinder:
 
         def evaluate(pred_set: frozenset, mask: np.ndarray) -> None:
             support = int(mask.sum())
-            mv = metric(y_true[mask], y_pred[mask], None if proba is None else proba[mask])
+            if metric.needs_proba:
+                mv = float(loss[mask].mean())
+            else:
+                mv = metric(y_true[mask], y_pred[mask], None if proba is None else proba[mask])
             delta = mv - baseline
             underperf = (baseline - mv) if metric.greater_is_better else (mv - baseline)
             pval = slice_pvalue(mask, loss, task)

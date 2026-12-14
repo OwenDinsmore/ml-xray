@@ -103,6 +103,15 @@ for s in report.slices[:5]:
     print(s.describe(), s.support, s.metric_value, s.delta, s.p_value)
 ```
 
+Metrics: `accuracy` / `f1` (classification), `mse` / `mae` (regression), and
+the probabilistic `log_loss` / `brier`, which need `y_proba` (a 1-D
+positive-class probability for binary targets, or an `(n, n_classes)` matrix in
+`numpy.unique(y_true)` order — override with `fit(..., classes=[...])`). Use
+them to find slices where the model is **over-confident or miscalibrated** even
+though its accuracy looks fine. Each slice is tested on the metric's own
+per-row loss — 0/1 error with a two-proportion z-test, or squared error, per-row
+log loss / Brier with Welch's t-test.
+
 ### `ml_xray.embed` — embedding diff (Phase 3)
 
 Compare two embedding spaces — v1 vs v2, or embeddings over time — to see what
@@ -146,7 +155,7 @@ pip install "ml-xray[all]"          # everything
 
 ```bash
 ml-xray lint DATA --target y [--split col] [--fail-on error] [--html out.html]
-ml-xray slices PREDS [--features cols] [--metric auto] [--html out.html]
+ml-xray slices PREDS [--features cols] [--metric auto|log_loss|brier|...] [--html out.html]
 ml-xray embed-diff A.npy B.npy [--ids ids.csv] [-k 10] [--html out.html]
 ml-xray report --lint DATA --target y --slices PREDS --embed A.npy B.npy --html out.html
 ```
