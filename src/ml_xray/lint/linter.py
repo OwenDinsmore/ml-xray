@@ -6,6 +6,7 @@ from typing import Any
 
 import pandas as pd
 
+from ._inputs import check_unique_columns, hashable_frame
 from ._util import infer_task
 from .base import Check, Finding, LintContext, Severity, default_checks
 
@@ -65,9 +66,19 @@ class Linter:
         Raises
         ------
         ValueError
-            If ``target`` was set but is not a column of ``df``, or if ``split``
-            length does not match ``df``.
+            If ``df`` has duplicate column names, if ``target`` was set but is
+            not a column of ``df``, or if ``split`` length does not match ``df``.
+
+        Notes
+        -----
+        Cells that are not hashable (lists, dicts, sets, numpy arrays -- e.g.
+        token lists, tags, embeddings or parsed JSON) are linted as canonical
+        strings such as ``'[1, 2]'``, so equal containers still count as
+        duplicates. The input frame is not modified; the converted columns are
+        listed in ``report.meta["unhashable_columns"]``.
         """
+        check_unique_columns(df)
+        df, unhashable = hashable_frame(df)
         if self.target is not None and self.target not in df.columns:
             raise ValueError(f"target column {self.target!r} is not in the DataFrame")
 
@@ -96,6 +107,8 @@ class Linter:
             "has_split": split_series is not None,
             "checks": [c.name for c in self.checks],
         }
+        if unhashable:
+            meta["unhashable_columns"] = [str(c) for c in unhashable]
         return LintReport(findings=findings, meta=meta)
 
     @staticmethod
