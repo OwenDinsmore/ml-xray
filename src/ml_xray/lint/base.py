@@ -12,6 +12,8 @@ from typing import Any
 
 import pandas as pd
 
+from ._inputs import to_builtin
+
 __all__ = [
     "Severity",
     "Finding",
@@ -101,6 +103,15 @@ class Finding:
             "detail": self.detail,
             "rows": self.rows,
         }
+
+    def __post_init__(self) -> None:
+        # Checks often build findings from numpy results (``np.int64`` counts,
+        # column labels of integer-labelled frames, ``ndarray`` row indices).
+        # Normalise them to builtins so ``to_dict()`` really is JSON-serializable.
+        self.column = to_builtin(self.column)
+        self.detail = to_builtin(dict(self.detail)) if self.detail is not None else {}
+        if self.rows is not None:
+            self.rows = [int(r) for r in self.rows]
 
 
 @dataclass

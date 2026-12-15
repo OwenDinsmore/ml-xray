@@ -75,3 +75,21 @@ Registered checks are picked up automatically by `Linter()` (which uses
 
 Every stochastic check is seeded through `Linter.run(..., seed=...)`, so the same
 input produces the same report.
+
+## Input handling
+
+`Linter.run` normalises a few input quirks before any check runs, so they can't
+crash individual checks with confusing pandas errors:
+
+- **Duplicate column names** (e.g. after `pd.concat(axis=1)`) raise a
+  `ValueError` that names the duplicated labels. Rename or drop them first, for
+  example with `df.loc[:, ~df.columns.duplicated()]`.
+- **Unhashable cells** such as lists, dicts, sets and numpy arrays (tags, token
+  lists, embeddings, parsed JSON, parquet list columns) are linted as canonical
+  strings like `'[1, 2]'`. Dict keys and set members are sorted, so equal
+  containers still count as duplicate or train/test-overlapping rows. The input
+  frame is not modified. Converted columns are listed in
+  `report.meta["unhashable_columns"]`.
+- **numpy values in findings** (`np.int64` counts, integer column labels,
+  `ndarray` row indices) become plain Python values when a `Finding` is built, so
+  `json.dumps(report.to_dict())` works without `default=str`.
