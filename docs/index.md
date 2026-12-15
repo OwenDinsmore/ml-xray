@@ -39,6 +39,7 @@ if not report:                  # False if any ERROR finding exists
 | `duplicates` | exact duplicate rows (WARN), near-duplicate clusters (INFO) | Near-dups via a dependency-free MinHash + LSH. |
 | `imbalance` | class imbalance ratio, rare categorical levels, single-value columns | |
 | `outliers` | robust-z / IQR outliers, high-null columns, constant columns, out-of-range | Declared ranges via `OutliersCheck(ranges=...)`. |
+| `coverage` | unseen categorical levels in eval splits (INFO / WARN ≥1% / ERROR ≥10% of rows), numeric values outside the train range (binomial test vs the `2/(n+1)` chance rate; WARN ≥5% / ERROR ≥20%) | Needs a `split`; affected eval row indices attached. Identifier-like and datetime columns are skipped. |
 
 ## Extending with a custom check
 
