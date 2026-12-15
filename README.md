@@ -53,7 +53,7 @@ model object.
 
 | Stage | Module | What it does |
 | --- | --- | --- |
-| Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
+| Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers, coverage. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
 
@@ -82,6 +82,12 @@ row indices where applicable.
   columns.
 - **outliers** — robust-z / IQR numeric outliers, high-null-fraction columns,
   and constant columns.
+- **coverage** — evaluation rows the training split never covered: categorical
+  levels unseen in `train` (encoders error or map them to all-zeros) and numeric
+  values outside the training `[min, max]` (trees predict a constant, linear
+  models extrapolate). Out-of-range counts are tested against the
+  `2 / (n_train + 1)` overshoot expected by chance, so ordinary continuous
+  features stay quiet. Needs a `split`.
 
 ### `ml_xray.slices` — slice discovery (Phase 2)
 

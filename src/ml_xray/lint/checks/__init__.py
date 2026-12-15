@@ -7,6 +7,7 @@ Importing this package registers every check with the shared registry (see
 
 from __future__ import annotations
 
+from .coverage import CoverageCheck
 from .drift import DriftCheck
 from .duplicates import DuplicatesCheck
 from .imbalance import ImbalanceCheck
@@ -17,6 +18,7 @@ from .outliers import OutliersCheck
 __all__ = [
     "LeakageCheck",
     "DriftCheck",
+    "CoverageCheck",
     "LabelNoiseCheck",
     "DuplicatesCheck",
     "ImbalanceCheck",
