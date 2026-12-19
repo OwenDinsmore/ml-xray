@@ -1,4 +1,4 @@
-"""Command-line interface: ``ml-xray lint|slices|embed-diff|report``.
+"""Command-line interface: ``ml-xray lint|slices|compare|embed-diff|report``.
 
 Phase 1 implements ``lint`` end-to-end (including a ``--fail-on`` gate for CI).
 The ``slices``, ``embed-diff`` and ``report`` subcommands are wired up but raise
@@ -57,6 +57,31 @@ def build_parser() -> argparse.ArgumentParser:
     p_slices.add_argument("--top-k", type=int, default=20, help="Number of slices to report.")
     p_slices.add_argument("--html", default=None, help="Write an HTML report to this path.")
     p_slices.set_defaults(func=_cmd_slices)
+
+    # --- compare ----------------------------------------------------------
+    p_cmp = sub.add_parser(
+        "compare", help="Find slices where a candidate model regressed vs a baseline."
+    )
+    p_cmp.add_argument(
+        "preds", help="CSV/Parquet with y_true, both models' predictions, and features."
+    )
+    p_cmp.add_argument("--a", default="y_pred_a", help="Baseline prediction column.")
+    p_cmp.add_argument("--b", default="y_pred_b", help="Candidate prediction column.")
+    p_cmp.add_argument("--features", default=None, help="Comma-separated feature columns.")
+    p_cmp.add_argument("--metric", default="auto", help="f1/accuracy/mse/mae/auto.")
+    p_cmp.add_argument("--max-depth", type=int, default=2, help="Max features per slice.")
+    p_cmp.add_argument("--min-support", type=int, default=30, help="Min rows per slice.")
+    p_cmp.add_argument("--top-k", type=int, default=20, help="Max slices per direction.")
+    p_cmp.add_argument(
+        "--min-change", type=float, default=0.0, help="Ignore smaller metric changes."
+    )
+    p_cmp.add_argument("--json", default=None, help="Write the report as JSON here ('-' = stdout).")
+    p_cmp.add_argument(
+        "--fail-on-regression",
+        action="store_true",
+        help="Exit 1 if any slice regressed significantly (CI gate).",
+    )
+    p_cmp.set_defaults(func=_cmd_compare)
 
     # --- embed-diff -------------------------------------------------------
     p_embed = sub.add_parser("embed-diff", help="Compare two embedding spaces.")
@@ -186,6 +211,65 @@ def _cmd_slices(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_compare(args: argparse.Namespace) -> int:
+    import json
+
+    from .slices import ModelComparison
+
+    try:
+        df = _read_table(args.preds)
+        missing = [c for c in ("y_true", args.a, args.b) if c not in df.columns]
+        if missing:
+            raise ValueError(f"predictions file is missing column(s): {', '.join(missing)}")
+        reserved = {"y_true", args.a, args.b, "y_proba"}
+        if args.features:
+            cols = [c.strip() for c in args.features.split(",") if c.strip()]
+            unknown = [c for c in cols if c not in df.columns]
+            if unknown:
+                raise ValueError(f"unknown feature column(s): {', '.join(unknown)}")
+        else:
+            cols = [c for c in df.columns if c not in reserved]
+        if not cols:
+            raise ValueError("no feature columns to slice on")
+        report = (
+            ModelComparison(
+                metric=args.metric,
+                max_depth=args.max_depth,
+                min_support=args.min_support,
+                top_k=args.top_k,
+                min_change=args.min_change,
+            )
+            .fit(
+                df[cols],
+                df["y_true"].to_numpy(),
+                df[args.a].to_numpy(),
+                df[args.b].to_numpy(),
+                names=(args.a, args.b),
+            )
+            .report()
+        )
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json == "-":
+        print(json.dumps(report.to_dict(), indent=2))
+    else:
+        print(f"ml-xray compare: {report.summary()}")
+        if report.hidden_regressions:
+            print(
+                f"  note: {args.b} is not worse overall, but regressed on "
+                f"{len(report.hidden_regressions)} slice(s)"
+            )
+        if args.json:
+            with open(args.json, "w", encoding="utf-8") as fh:
+                json.dump(report.to_dict(), fh, indent=2)
+            print(f"wrote JSON report to {args.json}")
+    if args.fail_on_regression and report.regressions:
+        return 1
+    return 0
+
+
 def _load_ids(path: str | None, n: int):
     if path is None:
         return None
@@ -274,7 +358,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     Returns
     -------
     int
-        Process exit code (``0`` success, ``1`` lint gate failed, ``2`` usage
+        Process exit code (``0`` success, ``1`` lint or compare gate failed, ``2`` usage
         error).
     """
     parser = build_parser()

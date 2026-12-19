@@ -103,6 +103,34 @@ for s in report.slices[:5]:
     print(s.describe(), s.support, s.metric_value, s.delta, s.p_value)
 ```
 
+#### Model comparison — where did the new model regress?
+
+A candidate that wins on the aggregate metric can still be worse for a specific
+group of rows. `ModelComparison` scores two models' predictions on the **same
+rows** and searches the same slice lattice for slices where model B is
+significantly worse (regressions) or better (improvements) than model A. Every
+test is **paired** — exact McNemar on the discordant rows for classification, a
+paired t-test on the per-row loss difference (squared error for `mse`, absolute
+otherwise) for regression — with a Benjamini–Hochberg correction across all
+slices tested and the same parent-slice pruning as `SliceFinder`.
+
+```python
+from ml_xray.slices import ModelComparison
+
+cmp = ModelComparison(metric="accuracy", min_support=50).fit(
+    X, y_true, pred_v1, pred_v2, names=("v1", "v2")
+).report()
+
+print(cmp.summary())
+# v2 vs v1 (accuracy): 0.8067 -> 0.8733 (+0.06667, p=1.97e-12, n=3000, fixed 504 / broke 304 rows)
+#   1 regressed slices, 5 improved slices (8 tested, BH-corrected)
+#   - region=EU  n=627  0.797 -> 0.7 (-0.0973, p=6.7e-05)
+cmp.hidden_regressions   # regressed slices even though v2 is not worse overall
+cmp.to_frame()           # one row per reported slice
+if not cmp:              # False when any slice regressed — use as a CI gate
+    ...
+```
+
 ### `ml_xray.embed` — embedding diff (Phase 3)
 
 Compare two embedding spaces — v1 vs v2, or embeddings over time — to see what
@@ -147,12 +175,14 @@ pip install "ml-xray[all]"          # everything
 ```bash
 ml-xray lint DATA --target y [--split col] [--fail-on error] [--html out.html]
 ml-xray slices PREDS [--features cols] [--metric auto] [--html out.html]
+ml-xray compare PREDS [--a y_pred_a] [--b y_pred_b] [--min-change 0.02] [--json out.json] [--fail-on-regression]
 ml-xray embed-diff A.npy B.npy [--ids ids.csv] [-k 10] [--html out.html]
 ml-xray report --lint DATA --target y --slices PREDS --embed A.npy B.npy --html out.html
 ```
 
 `PREDS` is a CSV with `y_true,y_pred[,y_proba]` columns plus the feature columns
-to slice on.
+to slice on (for `compare`: `y_true` plus the two prediction columns named by
+`--a`/`--b`). `compare --fail-on-regression` exits 1 when any slice regressed.
 
 ## Roadmap
 
