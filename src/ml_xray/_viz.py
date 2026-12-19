@@ -34,9 +34,19 @@ def select_backend(prefer: Backend | None = None) -> Backend | None:
     {"riskplot", "plotly", "matplotlib"} or None
         The name of the first importable backend, or ``None`` when no supported
         plotting library is available.
+
+    Raises
+    ------
+    ValueError
+        If ``prefer`` is not one of the supported backend names. (Previously an
+        unknown name was silently ignored, hiding typos such as ``"plotyl"``.)
     """
     order: list[Backend] = list(_PREFERENCE)
-    if prefer is not None and prefer in order:
+    if prefer is not None and prefer not in order:
+        raise ValueError(
+            f"unknown viz backend {prefer!r}; expected one of {', '.join(_PREFERENCE)}"
+        )
+    if prefer is not None:
         order.remove(prefer)
         order.insert(0, prefer)
 

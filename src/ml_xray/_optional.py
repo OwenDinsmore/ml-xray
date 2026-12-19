@@ -19,8 +19,18 @@ _EXTRA_FOR_MODULE: dict[str, str] = {
     "umap": "embeddings",
     "riskplot": "viz",
     "plotly": "viz",
+    "matplotlib": "viz",
     "cleanlab": "noise",
 }
+
+
+def _extra_for(module: str) -> str:
+    """Return the packaging extra that provides ``module`` (``"all"`` if unknown).
+
+    Submodules resolve through their top-level package, so ``"umap.umap_"``
+    maps to the same extra as ``"umap"``.
+    """
+    return _EXTRA_FOR_MODULE.get(module.split(".", 1)[0], "all")
 
 
 def have_module(module: str) -> bool:
@@ -68,7 +78,7 @@ def require_extra(module: str, extra: str | None = None) -> ModuleType:
     try:
         return importlib.import_module(module)
     except ImportError as exc:  # pragma: no cover - environment dependent
-        extra = extra or _EXTRA_FOR_MODULE.get(module, "all")
+        extra = extra or _extra_for(module)
         raise ImportError(
             f"ml-xray needs the optional dependency '{module}' for this feature. "
             f'Install it with: pip install "ml-xray[{extra}]"'
