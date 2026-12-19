@@ -5,7 +5,8 @@ training lifecycle. Inputs are always arrays / DataFrames — never model object
 
 - **Pre-training:** dataset QA / linting (`ml_xray.lint`) — *implemented*.
 - **Post-training:** error analysis / slice discovery (`ml_xray.slices`) —
-  *Phase 2, scaffolded*.
+  *Phase 2, scaffolded*. `ModelComparison` / `ml-xray compare` finds the slices
+  where a candidate model regressed against a baseline (paired tests, BH-corrected).
 - **Post-training:** embedding diff (`ml_xray.embed`) — *Phase 3, scaffolded*.
 
 See the [README](../README.md) for the scope box (what ml-xray is *not*),
