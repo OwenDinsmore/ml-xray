@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.calibration` | Can the predicted probabilities be trusted? Reliability, ECE tests, temperature. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,40 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.calibration` — probability calibration
+
+`calibration_report(y_true, y_proba)` checks whether predicted probabilities
+match observed frequencies. `y_proba` is the positive-class probability (binary)
+or an `(n, k)` matrix (multiclass, top-label confidence vs accuracy).
+
+- **Reliability table**: equal-width or equal-mass (`strategy="quantile"`) bins
+  with a Wilson interval on each bin's observed rate. Bins are flagged with a
+  Bonferroni-adjusted test, so 15 bins don't produce false alarms by chance.
+- **ECE / MCE with a p-value**: labels are redrawn from the model's own
+  probabilities (consistency resampling) to get the ECE a *calibrated* model
+  would show at this sample size. A small test set's inflated ECE then isn't
+  mistaken for miscalibration.
+- **Binary**: calibration-in-the-large (mean predicted vs event rate),
+  Spiegelhalter's Z test, the logistic recalibration slope and intercept
+  (slope < 1 means overconfident), and the Murphy decomposition of the Brier score.
+- **Multiclass**: class-wise ECE alongside the top-label ECE.
+- **Temperature scaling**: the fitted `T` (> 1 overconfident, < 1
+  underconfident) and the log loss and ECE after scaling, so you can see what a
+  one-parameter fix would buy.
+
+`report.calibrated` is `False` when any test rejects. The tests are
+Bonferroni-combined, so a calibrated model is flagged about `alpha` (5%) of the time.
+
+```python
+from ml_xray.calibration import calibration_report
+
+report = calibration_report(y_test, model_proba[:, 1])
+print(report.summary())        # verdict, ECE (p-value), T, slope, issues
+report.to_frame()              # reliability table
+report.to_html("calibration.html")
+html = report.section_html()   # stitch into ml_xray.report.render_report(...)
 ```
 
 ## Design principles
