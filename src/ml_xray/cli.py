@@ -1,4 +1,4 @@
-"""Command-line interface: ``ml-xray lint|slices|embed-diff|report``.
+"""Command-line interface: ``ml-xray lint|slices|embed-diff|embed-health|report``.
 
 Phase 1 implements ``lint`` end-to-end (including a ``--fail-on`` gate for CI).
 The ``slices``, ``embed-diff`` and ``report`` subcommands are wired up but raise
@@ -66,6 +66,34 @@ def build_parser() -> argparse.ArgumentParser:
     p_embed.add_argument("-k", type=int, default=10, help="Neighborhood size for k-NN overlap.")
     p_embed.add_argument("--html", default=None, help="Write an HTML report to this path.")
     p_embed.set_defaults(func=_cmd_embed_diff)
+
+    # --- embed-health -----------------------------------------------------
+    p_health = sub.add_parser(
+        "embed-health", help="QA one embedding space (NaNs, collapse, anisotropy, hubness)."
+    )
+    p_health.add_argument("emb", help="Path to an embedding matrix (.npy).")
+    p_health.add_argument("--ids", default=None, help="CSV/TXT of row ids for the matrix.")
+    p_health.add_argument("-k", type=int, default=10, help="Neighborhood size for hubness.")
+    p_health.add_argument(
+        "--metric",
+        default="cosine",
+        choices=["cosine", "euclidean"],
+        help="Distance the embeddings are searched with (used for hubness).",
+    )
+    p_health.add_argument(
+        "--max-points", type=int, default=5000, help="Sample size for the hubness k-NN graph."
+    )
+    p_health.add_argument("--seed", type=int, default=0, help="Seed for the hubness sample.")
+    p_health.add_argument(
+        "--json", default=None, help="Write the report dict as JSON to this path ('-' = stdout)."
+    )
+    p_health.add_argument(
+        "--fail-on",
+        default=None,
+        choices=["info", "warn", "error"],
+        help="Exit 1 if any finding is at or above this severity.",
+    )
+    p_health.set_defaults(func=_cmd_embed_health)
 
     # --- report (unified) -------------------------------------------------
     p_report = sub.add_parser("report", help="Combine lint/slices/embed into one report.")
@@ -216,6 +244,42 @@ def _cmd_embed_diff(args: argparse.Namespace) -> int:
     if args.html:
         report.to_html(args.html)
         print(f"wrote HTML report to {args.html}")
+    return 0
+
+
+def _cmd_embed_health(args: argparse.Namespace) -> int:
+    import json
+
+    import numpy as np
+
+    from .embed import EmbeddingHealth
+    from .lint.base import Severity
+
+    try:
+        emb = np.load(args.emb)
+        ids = _load_ids(args.ids, emb.shape[0] if emb.ndim else 0)
+        report = (
+            EmbeddingHealth(
+                k=args.k, metric=args.metric, max_points=args.max_points, seed=args.seed
+            )
+            .fit(emb, ids=ids)
+            .report()
+        )
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json == "-":
+        print(json.dumps(report.to_dict(), indent=2))
+    else:
+        print(report.summary())
+        if args.json:
+            with open(args.json, "w", encoding="utf-8") as fh:
+                json.dump(report.to_dict(), fh, indent=2)
+            print(f"wrote JSON report to {args.json}")
+
+    if args.fail_on is not None and report.by_severity(Severity.from_name(args.fail_on)):
+        return 1
     return 0
 
 

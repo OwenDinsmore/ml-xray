@@ -119,6 +119,42 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+#### Embedding health — QA a single space
+
+Before diffing two spaces, check that each one is usable for nearest-neighbor
+search. `EmbeddingHealth` finds the defects that silently degrade retrieval,
+clustering and k-NN evaluation, as `Finding`s with the same severities as
+`ml_xray.lint`:
+
+| Check | What it flags |
+| --- | --- |
+| `non_finite` (ERROR) | rows with NaN/inf (excluded from every other statistic) |
+| `zero_vectors` | all-zero rows (cosine is undefined; ERROR at ≥10% of rows) |
+| `duplicate_vectors` | identical vectors for different ids, e.g. a fallback embedding |
+| `dead_dimensions` | dimensions constant across all rows |
+| `norm_outliers` | extreme L2 norms (median/MAD z), or rows that are *not* unit-norm in an otherwise normalized space |
+| `anisotropy` | mean pairwise cosine ≥ 0.5: vectors sit in a narrow cone; mean-center before cosine search |
+| `dimensional_collapse` | effective rank (Roy & Vetterli) < 10% of the available dimensions |
+| `dominant_direction` | first principal component carries ≥ 50% of the variance |
+| `hubness` | right-skewed k-occurrence: a few hubs are everyone's neighbor, many rows nobody's (INFO at skew ≥ 1, WARN ≥ 3) |
+
+```python
+from ml_xray.embed import EmbeddingHealth
+
+health = EmbeddingHealth(k=10, metric="cosine").fit(emb, ids=ids).report()
+print(health.summary())
+health.stats["effective_rank"], health.stats["mean_cosine"], health.hubs[:10]
+if not health:                     # False if any ERROR finding exists
+    raise SystemExit("embedding QA failed")
+```
+
+```bash
+ml-xray embed-health emb.npy --ids ids.csv --fail-on warn --json health.json
+```
+
+Hubness is computed on at most `max_points` rows (seeded sample, default 5000);
+every other statistic uses all rows. Thresholds are constructor arguments.
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
