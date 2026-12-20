@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.intervals` | Prediction intervals — marginal and conditional coverage, interval score, split-conformal repair. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,42 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.intervals` — prediction-interval coverage
+
+A regression model's `[lower, upper]` band (quantile regression, ensemble
+spread, a forecaster's 90% band) promises the truth lands inside at the nominal
+rate. `IntervalAnalysis` checks that promise on held-out rows:
+
+- **marginal coverage** with a Wilson CI and an exact binomial test — both
+  under-coverage and over-wide bands are flagged;
+- **which side misses** — lopsided misses mean the band's centre is biased;
+- **sharpness** — mean/median width, width ÷ std(y), and the mean *interval
+  score* (Gneiting & Raftery), the proper score to compare models with;
+- **adaptivity** — Spearman(width, |error|); ~0 means a constant ± margin;
+- **conditional coverage** by width quantile, prediction quantile and each
+  supplied feature, tested against nominal with Benjamini–Hochberg FDR control.
+  A constant-width band can hit 90% overall while covering ~75% of the noisiest
+  rows — this is where that shows up;
+- **split-conformal repair** (CQR): the margin `q` that makes
+  `[lower - q, upper + q]` cover at `>= 1 - alpha`, and the coverage that repair
+  reaches *out of fold* (cross-fitted, not graded on its own calibration rows).
+
+```python
+from ml_xray.intervals import IntervalAnalysis, ConformalAdjuster
+
+report = IntervalAnalysis(coverage=0.9).fit(
+    y_test, lower, upper, y_pred=y_hat, features=X_test
+).report()
+print(report.summary())
+report.under_covering()          # slices that miss more than they should, worst first
+report.to_frame()                # conditional-coverage table
+report.to_html("intervals.html")
+
+# Repair: fit the margin on a calibration split, apply it to what you ship.
+adj = ConformalAdjuster(coverage=0.9).fit(y_cal, lower_cal, upper_cal)
+lower_new, upper_new = adj.transform(lower_new, upper_new)
 ```
 
 ## Design principles
