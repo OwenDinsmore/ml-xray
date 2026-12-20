@@ -119,6 +119,36 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.importance` — permutation importance with significance
+
+Model-agnostic permutation importance that does not over-read noise: every
+feature is shuffled `n_repeats` times, its mean score drop gets a t-interval
+and a one-sided test against zero, with Benjamini–Hochberg q-values across
+features. Each feature gets a verdict: `important`, `negligible`, or
+`harmful` (shuffling it *improves* the score significantly). Correlated
+features hide each other's importance, so `groups="correlated"` clusters
+columns by |Spearman ρ| and permutes each cluster jointly (one row permutation
+for all its columns). Scores are always higher-is-better (`mse`, `mae`,
+`log_loss`, `brier` are negated), so a positive importance means the model
+needs the feature.
+
+```python
+from ml_xray.importance import PermutationImportance
+
+report = PermutationImportance(
+    metric="roc_auc", n_repeats=20, groups="correlated", min_importance=0.005
+).fit(model, X_valid, y_valid)   # model: .predict/.predict_proba or a callable
+
+print(report.summary())
+report.important, report.harmful   # feature names by verdict
+report.to_frame()                  # rank, importance, ci_low/high, p/q, verdict
+```
+
+The test is across shuffles of a fixed evaluation set (it separates signal
+from shuffling noise, not sampling noise), so evaluate on held-out data and set
+`min_importance` to the smallest drop you care about: a feature with a tiny
+non-zero weight shows a tiny but perfectly consistent drop.
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
