@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.fairness` | Group fairness audit — selection/error-rate gaps across declared groups. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,34 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.fairness` — group fairness audit
+
+Slice discovery searches every feature for weak spots. The fairness audit
+answers the declared question: for the attributes you name, does a binary
+classifier select, catch, or falsely flag groups at different rates? It gives
+per-group selection rate, TPR, FPR, PPV and accuracy with Wilson CIs, and per
+attribute the demographic-parity difference/ratio (four-fifths rule), equal
+opportunity and equalized-odds differences. Every rate gets an all-groups test
+(Fisher / chi-square, Benjamini–Hochberg across the audit). A gap is flagged
+only when it is both large and significant. Small groups are listed but not
+tested. The audit says when base rates differ, because then demographic parity
+and equalized odds cannot both hold. With `y_proba` it also checks per-group
+calibration in the large and per-group AUC. It can also audit intersections
+such as `sex & age`.
+
+```python
+from ml_xray.fairness import FairnessAudit
+
+report = FairnessAudit(intersectional=True).fit(
+    y_true, y_pred, df[["sex", "age_band"]], y_proba=proba
+)
+print(report.summary())
+report.to_frame()            # one row per (attribute, group), diffs vs reference
+report.to_html("fairness.html")
+if not report:               # False when any disparity is flagged
+    ...
 ```
 
 ## Design principles
