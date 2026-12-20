@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.threshold` | Decision thresholds — pick a binary cut-off by F1 / Youden / cost / recall or precision floor, with out-of-bag validation. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -119,6 +120,34 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.threshold` — decision thresholds
+
+A binary model's decision is `score >= threshold`, and 0.5 is rarely the right
+threshold when classes are imbalanced or errors cost different amounts.
+`ThresholdAnalysis` tabulates the exact confusion counts at every distinct
+score and picks the operating point for each criterion: max F1, max Youden's J,
+minimum expected cost (`cost_fp·FP + cost_fn·FN`), and optionally the best
+precision with `recall >= min_recall` or the best recall with
+`precision >= min_precision`. The 0.5 cut-off is shown alongside when the
+scores are probabilities.
+
+A threshold tuned on the rows it is scored on flatters itself, so each
+criterion is re-tuned on bootstrap resamples and scored on the out-of-bag rows:
+you get a 95% interval for the threshold, the out-of-bag metric you should
+actually expect, the in-sample optimism, and — for recall/precision floors —
+how often the floor still holds on unseen rows (tuning to *just* reach
+`recall >= 0.8` misses it out-of-bag about half the time).
+
+```python
+from ml_xray.threshold import ThresholdAnalysis
+
+report = ThresholdAnalysis(cost_fp=1, cost_fn=10, min_recall=0.8).fit(y_true, y_proba).report()
+print(report.summary())
+report.points["min_cost"].threshold   # predict positive iff score >= this
+report.table                          # metrics at every threshold
+report.to_html("thresholds.html")
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
@@ -148,6 +177,8 @@ pip install "ml-xray[all]"          # everything
 ml-xray lint DATA --target y [--split col] [--fail-on error] [--html out.html]
 ml-xray slices PREDS [--features cols] [--metric auto] [--html out.html]
 ml-xray embed-diff A.npy B.npy [--ids ids.csv] [-k 10] [--html out.html]
+ml-xray threshold PREDS [--label y_true] [--score y_proba] [--pos-label L] [--cost-fp 1] [--cost-fn 1]
+                        [--min-recall R] [--min-precision P] [--bootstrap 200] [--json out.json] [--html out.html]
 ml-xray report --lint DATA --target y --slices PREDS --embed A.npy B.npy --html out.html
 ```
 

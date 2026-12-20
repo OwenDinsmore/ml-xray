@@ -1,4 +1,4 @@
-"""Command-line interface: ``ml-xray lint|slices|embed-diff|report``.
+"""Command-line interface: ``ml-xray lint|slices|embed-diff|threshold|report``.
 
 Phase 1 implements ``lint`` end-to-end (including a ``--fail-on`` gate for CI).
 The ``slices``, ``embed-diff`` and ``report`` subcommands are wired up but raise
@@ -66,6 +66,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_embed.add_argument("-k", type=int, default=10, help="Neighborhood size for k-NN overlap.")
     p_embed.add_argument("--html", default=None, help="Write an HTML report to this path.")
     p_embed.set_defaults(func=_cmd_embed_diff)
+
+    # --- threshold --------------------------------------------------------
+    p_thr = sub.add_parser("threshold", help="Choose and validate a binary decision threshold.")
+    p_thr.add_argument("preds", help="CSV/Parquet with a label column and a score column.")
+    p_thr.add_argument("--label", default="y_true", help="Label column (default y_true).")
+    p_thr.add_argument("--score", default="y_proba", help="Score column (default y_proba).")
+    p_thr.add_argument("--pos-label", default=None, help="Positive class (for non 0/1 labels).")
+    p_thr.add_argument("--cost-fp", type=float, default=1.0, help="Cost of a false positive.")
+    p_thr.add_argument("--cost-fn", type=float, default=1.0, help="Cost of a false negative.")
+    p_thr.add_argument("--min-recall", type=float, default=None, help="Recall floor.")
+    p_thr.add_argument("--min-precision", type=float, default=None, help="Precision floor.")
+    p_thr.add_argument("--bootstrap", type=int, default=200, help="Bootstrap rounds (0 = off).")
+    p_thr.add_argument("--seed", type=int, default=0, help="Bootstrap seed.")
+    p_thr.add_argument("--json", default=None, help="Write the report dict as JSON to this path.")
+    p_thr.add_argument("--html", default=None, help="Write an HTML report to this path.")
+    p_thr.set_defaults(func=_cmd_threshold)
 
     # --- report (unified) -------------------------------------------------
     p_report = sub.add_parser("report", help="Combine lint/slices/embed into one report.")
@@ -213,6 +229,49 @@ def _cmd_embed_diff(args: argparse.Namespace) -> int:
         f"mean_drift={float(report.per_point_drift.mean()):.3f}"
     )
     print("  top movers: " + ", ".join(str(m) for m in report.movers[:10]))
+    if args.html:
+        report.to_html(args.html)
+        print(f"wrote HTML report to {args.html}")
+    return 0
+
+
+def _cmd_threshold(args: argparse.Namespace) -> int:
+    from .threshold import ThresholdAnalysis
+
+    df = _read_table(args.preds)
+    for col in (args.label, args.score):
+        if col not in df.columns:
+            print(f"error: column {col!r} not found", file=sys.stderr)
+            return 2
+    pos_label = args.pos_label
+    if pos_label is not None and pos_label not in set(df[args.label].astype(str)):
+        print(f"error: pos-label {pos_label!r} not found in {args.label!r}", file=sys.stderr)
+        return 2
+    y_true = df[args.label]
+    if pos_label is not None:
+        y_true = y_true.astype(str)
+    try:
+        analysis = ThresholdAnalysis(
+            cost_fp=args.cost_fp,
+            cost_fn=args.cost_fn,
+            min_recall=args.min_recall,
+            min_precision=args.min_precision,
+            n_bootstrap=args.bootstrap,
+            seed=args.seed,
+            pos_label=pos_label,
+        )
+        report = analysis.fit(y_true, df[args.score]).report()
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    print(report.summary())
+    if args.json:
+        import json
+
+        with open(args.json, "w", encoding="utf-8") as fh:
+            json.dump(report.to_dict(), fh, indent=2)
+        print(f"wrote JSON report to {args.json}")
     if args.html:
         report.to_html(args.html)
         print(f"wrote HTML report to {args.html}")
