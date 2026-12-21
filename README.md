@@ -119,6 +119,36 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.residuals` — regression residual diagnostics
+
+One RMSE says how wrong a regression model is; the residuals say *how*.
+`ResidualAnalysis` tests each common failure mode on held-out
+`y_true` / `y_pred` (arrays only, no model object):
+
+```python
+from ml_xray.residuals import ResidualAnalysis
+
+report = ResidualAnalysis(y_test, y_pred, X_test, order=timestamps).run()
+print(report.summary())
+report.feature_frame()   # per-feature residual dependence, strongest first
+report.to_json()         # or .to_html() for a self-contained section
+```
+
+| Check | What it tests |
+| --- | --- |
+| `bias` | Mean residual with a t-interval (constant under/over-prediction). |
+| `scale` | Mincer–Zarnowitz `y = a + b·y_pred`, joint F-test of `a=0, b=1`; `b<1` = predictions too spread out. Reports the linear recalibration's **out-of-fold** MSE gain (cross-fitted). |
+| `nonlinearity` | Mean residual per `y_pred` quantile bin *after* the best linear recalibration (curvature, BH q-values). |
+| `heteroscedasticity` | Koenker Breusch–Pagan on `y_pred`, `y_pred²`; residual-SD ratio across bins; direction from Spearman of `\|r\|`. |
+| `heavy_tails` / `skew` | Share of squared error from the worst 1% of rows, rows beyond 3 robust SD vs the Gaussian expectation, Jarque–Bera. |
+| `autocorrelation` | With `order=` (timestamps, sequence): lag-1 autocorrelation, Durbin–Watson, Ljung–Box. |
+| `feature_bias` / `feature_spread` | Per feature: Kruskal–Wallis of residuals (and of `\|r\|`) across quantile bins or levels — catches U-shapes Spearman misses — with one BH family over all tests; worst bin/level reported. |
+
+A finding is raised only when it is significant **and** large enough to matter
+(`min_effect`, in residual SDs; `min_gain` for recalibration), so a 0.02-SD
+bias on 200k rows is reported in the numbers but not flagged. `report.ok` is a
+boolean gate for CI.
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
