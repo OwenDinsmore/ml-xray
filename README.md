@@ -119,6 +119,45 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.selective` — selective prediction / abstention
+
+Does the model's confidence know when it is wrong? If you act only on confident
+predictions and route the rest to a human or fallback, the confidence has to
+*rank* errors, which calibration alone does not tell you. `SelectivePrediction`
+takes `y_true` plus `y_pred` / `y_proba` and a confidence (or `uncertainty=`,
+or any per-row `losses=`) and reports:
+
+- the **risk-coverage curve** (error rate of the accepted rows when keeping the
+  most confident share), with tied confidences handled exactly;
+- **AURC**, the oracle AURC, **E-AURC** and a scale-free **selective gain**
+  (0 = no better than abstaining at random, 1 = oracle), with bootstrap CIs;
+- a one-sided test that confidence carries information about the loss
+  (AUROC / Mann-Whitney for 0/1 loss, Spearman otherwise);
+- **risk at chosen coverages** with the confidence threshold for each;
+- a **guaranteed operating point** for `target_risk`: the largest coverage whose
+  risk is below the target with probability `1 - delta` (Geifman & El-Yaniv's
+  selection with guaranteed risk; Clopper-Pearson or Hoeffding bounds, union
+  bound over the thresholds tried);
+- **confidence inversions**: confidence-quantile bins that are significantly
+  worse than every less-confident row (BH-corrected) — confidently-wrong pockets.
+
+```python
+from ml_xray.selective import SelectivePrediction
+
+res = SelectivePrediction(target_risk=0.05).fit(y_true, y_proba=proba)
+print(res.summary())
+# overall risk 0.162; AURC 0.0563 [0.0493, 0.0638], oracle 0.0139
+# selective gain 0.714 [0.679, 0.744]; AUROC 0.791, p=3.7e-92
+#   50.0%: 0.038 [0.029, 0.049]  (conf >= 0.882, -77% vs all)
+# target risk 0.05 (delta=0.05): accept conf >= 0.892 -> coverage 47.9%, bound 0.0497
+res.coverage_frame(); res.bins_frame(); res.to_html("selective.html")
+if not res:            # not informative, too weak (min_gain), inversions, or
+    print(res.issues)  # target_risk unreachable at min_coverage
+```
+
+Regression works the same way with a predicted spread as `uncertainty=`
+(`loss="absolute"` by default, or `"squared"`).
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
