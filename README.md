@@ -119,6 +119,41 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.adversarial` — adversarial validation (train vs test)
+
+The per-column **drift** check looks at one feature at a time. Adversarial
+validation asks the joint question: can a classifier tell reference rows from
+comparison rows? It fits a cross-fitted gradient-boosting domain classifier
+(NaN kept as-is, so missingness shift counts) and reports:
+
+- the out-of-fold **domain AUC** with a verdict (`indistinguishable` / `mild` /
+  `moderate` / `severe`, at AUC 0.55 / 0.65 / 0.8 by default and gated on a
+  p-value). The p-value is a per-fold Mann-Whitney test with Bonferroni across
+  folds. The pooled out-of-fold test rejects too often under no shift;
+- **per-column attribution**: the drop in held-out AUC when a column (all its
+  one-hot parts together) is permuted, its share of the total, and its
+  single-feature AUC. Joint shifts, such as a flipped correlation, show up as
+  importance with no single-feature signal;
+- **identifier-like columns** (row ids, keys unique per row), which separate
+  splits by construction;
+- `suggest_drops()` greedily refits without the most separating column until
+  the AUC falls under a target;
+- `importance_weights()` gives density-ratio weights `p/(1-p)·n_ref/n_cmp` for the
+  reference rows (capped, mean 1, with Kish effective sample size) to correct
+  covariate shift;
+- `most_comparison_like(k)` lists the reference rows that look most like the
+  comparison set, for a validation split that mimics test.
+
+```python
+from ml_xray.adversarial import AdversarialValidation
+
+res = AdversarialValidation(random_state=0).fit(train_df, test_df, exclude=["target"])
+print(res.summary())              # verdict, AUC + CI, top separating columns
+res.to_frame()                    # per-column importance / univariate AUC / id_like
+weights, ess = res.importance_weights()
+res.suggest_drops(max_steps=3)    # [{"dropped": [...], "auc": ..., "verdict": ...}, ...]
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
