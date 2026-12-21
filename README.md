@@ -103,6 +103,29 @@ for s in report.slices[:5]:
     print(s.describe(), s.support, s.metric_value, s.delta, s.p_value)
 ```
 
+### `ml_xray.confusion` — confusion structure
+
+Turn a confusion matrix into tested findings from labels alone (no model, no
+training): per-class precision/recall with Wilson CIs and a one-sided Fisher
+test against the other classes (weak classes, never-predicted classes);
+*systematically confused pairs* — a `true -> pred` cell that takes far more of
+that class's errors than the wrong classes' prevalence predicts (binomial test,
+BH, `min_count`, `min_lift`); and *one-directional* confusion — `a` called `b`
+at a much higher per-row rate than `b` called `a` (size-adjusted binomial
+split). Accuracy (+CI), balanced accuracy, macro/weighted F1 and Cohen's kappa
+are reported alongside.
+
+```python
+from ml_xray.confusion import ConfusionAnalysis
+
+report = ConfusionAnalysis(alpha=0.05, min_count=5).fit(y_true, y_pred)
+print(report.summary())
+report.confused_pairs        # flagged true -> pred cells, by lift
+report.per_class             # precision/recall + CIs, q-values, weak flags
+report.normalized("true")    # row-normalised matrix
+assert report.ok             # CI gate: no findings
+```
+
 ### `ml_xray.embed` — embedding diff (Phase 3)
 
 Compare two embedding spaces — v1 vs v2, or embeddings over time — to see what
