@@ -119,6 +119,31 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.churn` — prediction churn between model versions
+
+Retrained or replaced a classifier? Even when accuracy barely moves, individual
+predictions flip, and downstream users notice. `PredictionChurn` compares a
+baseline's and a candidate's predictions on the same rows: flip rate with a
+Wilson CI; with labels, **fixes** vs **negative flips** (right → wrong) and an
+exact McNemar test on the accuracy change; **one-way class shifts** (exact
+binomial `i→j` vs `j→i`, BH-corrected); **churn hotspots** by feature level
+(one-sided Fisher vs the rest, BH-corrected, for flips and negative flips);
+and with both models' probabilities, score churn (mean |Δp|, Spearman) and how
+many flips were confident rather than coin flips at the boundary. Gates
+(`max_flip_rate`, `max_negative_flip_rate`) use the CI lower bound, so small
+samples don't fail by chance.
+
+```python
+from ml_xray.churn import PredictionChurn
+
+report = PredictionChurn(max_negative_flip_rate=0.01).fit(
+    pred_v1, pred_v2, y_true=y, X=X_eval, proba_a=p_v1, proba_b=p_v2
+)
+print(report.summary())
+report.outcomes["broken"], report.directional, report.slices.head()
+assert report.ok
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
