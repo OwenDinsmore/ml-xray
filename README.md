@@ -119,6 +119,43 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.forecast` — forecast diagnostics
+
+Does a time-series forecast actually beat "tomorrow = today"? `ForecastDiagnostics`
+grades held-out forecasts against the **naive** (last value known at the forecast
+origin) and **seasonal-naive** baselines, plus an optional forecast of your own
+(e.g. the incumbent model):
+
+- relative loss / skill vs each baseline with a **Diebold–Mariano** test
+  (Harvey–Leybourne–Newbold correction, autocorrelation-robust variance);
+- **MASE**, scaled by each series' in-sample seasonal-naive MAE (`y_train` when
+  given);
+- **per-horizon** error and naive skill with BH-adjusted DM tests (where the model
+  stops beating naive), and **per-series** skill for panels;
+- **bias** (mean error, HAC t-test; positive = under-forecasting);
+- **stability**: error and skill in consecutive windows, and a test of whether
+  skill vs naive **decays** from the first half of the period to the second
+  (normalised, so a merely more volatile period is reported as error growth, not
+  decay).
+
+Losses are averaged across series at each time point before testing, so a wide
+panel over few dates is not treated as independent evidence. `time` is assumed to
+be a regular grid shared by all series (naive look-backs count grid steps).
+
+```python
+from ml_xray.forecast import ForecastDiagnostics
+
+rep = ForecastDiagnostics(
+    df["y"], df["y_hat"], time=df["date"], series=df["store"],
+    horizon=df["h"], season=7, y_train=history_by_store,   # {store: array}
+).run()
+print(rep.summary())
+rep.by_horizon      # MAE / bias / naive skill / DM q-value per step ahead
+rep.by_series       # series the model loses to naive on come first
+if not rep.ok:      # False on any warning (loses to naive, bias, skill decay)
+    ...
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
