@@ -103,6 +103,36 @@ for s in report.slices[:5]:
     print(s.describe(), s.support, s.metric_value, s.delta, s.p_value)
 ```
 
+### `ml_xray.ranking` — ranking / search / recommendation diagnostics
+
+Score a ranking from one row per `(query, item)`: query id, graded relevance
+and model score. Per-query NDCG@k, MRR@k, MAP@k, recall@k and precision@k are
+computed *exactly* under tied scores (the expectation over random tie-breaking,
+matching `sklearn.metrics.ndcg_score`; or `ties="pessimistic"`/`"optimistic"`),
+averaged over queries with bootstrap-over-queries CIs, and compared with each
+query's exact random-order expectation (one-sided test on the mean lift).
+Tie diagnostics show how much NDCG is decided by arbitrary tie order
+(optimistic − pessimistic gap) and flag constant-score queries. Queries are
+sliced by size, number of relevant items and any query-level features; slices
+are tested on lift over random by default (so long queries aren't flagged just
+for being harder; `slice_on="metric"` tests the raw metric) with one BH family.
+Queries without a relevant item are counted and excluded (`empty="zero"` scores
+them 0 like scikit-learn).
+
+```python
+from ml_xray.ranking import RankingDiagnostics
+
+report = RankingDiagnostics(k=10, gain="linear").fit(
+    df["query_id"], df["relevance"], df["score"], query_features=queries  # indexed by query id
+)
+print(report.summary())
+report.metrics           # mean, CI, random baseline, lift (+CI), p per metric
+report.weak_slices       # e.g. locale=EU: NDCG 0.51 vs 0.89 elsewhere
+report.worst_queries(10)
+report.ties              # share of queries with top-k ties, NDCG tie gap
+assert report.ok         # CI gate: beats random, no weak slices, no tie problems
+```
+
 ### `ml_xray.embed` — embedding diff (Phase 3)
 
 Compare two embedding spaces — v1 vs v2, or embeddings over time — to see what
