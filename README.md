@@ -119,6 +119,33 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.survival` — survival / time-to-event model diagnostics
+
+For models that predict *when* something happens (churn date, failure,
+readmission) on censored data. `SurvivalDiagnostics` takes follow-up `time`,
+the `event` flag and a `risk` score and/or predicted survival probabilities at
+evaluation `times`, and reports: **Harrell's C** and **Uno's IPCW C** (robust to
+the censoring pattern) with bootstrap CIs and a one-sided test against random
+ordering (reversed scores are flagged); a **censoring check** — does the risk
+score predict *drop-out*? (IPCW metrics assume it doesn't); the **IPCW Brier
+score** at each time vs the Kaplan-Meier null, Brier skill with a paired
+bootstrap CI and the integrated Brier score, with unstable late times (small
+censoring survivor `G(t)`) flagged; **calibration at each time** — observed
+`1 − KM` per predicted-risk group with Greenwood variance, chi-square test and
+calibration-in-the-large; and **weak groups** (per-group C below the rest,
+BH-corrected). Nothing is trained — only your predictions are scored.
+
+```python
+from ml_xray.survival import SurvivalDiagnostics
+
+report = SurvivalDiagnostics(n_boot=200).fit(
+    time, event, risk=risk_score, surv_prob=S_hat, times=[90, 180, 365], groups=segment
+)
+print(report.summary())
+report.discrimination["uno_c"], report.time_metrics, report.calibration, report.groups
+assert report.ok
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
