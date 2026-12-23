@@ -119,6 +119,34 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.quantiles` — quantile-prediction diagnostics
+
+For models that predict a *grid* of quantiles per row (quantile boosting,
+quantile forests, distributional nets, ensemble percentiles): are the predicted
+`q_tau` right at every level, and do they beat a constant forecast? Reports
+quantile **crossing** (rate, severity, and the pinball gain from per-row
+sorting), per-level **coverage** `P(y <= q_tau)` vs `tau` with Wilson CIs and
+exact binomial tests, **pinball loss**, a **PIT** chi-square on the grid's bin
+counts plus a randomised-PIT KS test, mean (bias) and tail share
+(too narrow / too wide), an approximate **CRPS** from the quantiles, and
+**skill** vs the training outcome's unconditional quantiles with a paired test.
+All global calibration tests share one Benjamini–Hochberg family; optional
+`groups` are tested slice by slice (BH across slices) to show *where* the
+distribution is wrong.
+
+```python
+from ml_xray.quantiles import QuantileDiagnostics
+
+levels = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95]
+report = QuantileDiagnostics(levels).fit(
+    y_test, Q_test, y_train=y_train, groups=X_test[["region", "age"]]
+)
+print(report.summary())          # per-level table, PIT shape, CRPS skill, findings
+report.ok                        # False when any finding was raised
+report.miscalibrated_slices()    # e.g. region=EU: too narrow, under-predicts
+report.to_json("quantiles.json")
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
