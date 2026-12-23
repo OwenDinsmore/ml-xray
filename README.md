@@ -119,6 +119,37 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.ordinal` — ordinal-classification diagnostics
+
+For ordered targets (severity grades, star ratings, risk tiers, disease
+stages): how far wrong are the errors, and does the model respect the order?
+Reports exact / adjacent accuracy, **MAE in class steps**, **quadratic and
+linear weighted kappa** and Kendall's tau-b with row-bootstrap CIs; the
+signed **error-distance** histogram and the **far-error** rate (2+ classes off)
+vs chance; over/under-prediction (exact sign test), the **range slope** of
+predicted on true class (< 1 = squeezed toward the middle classes) and a
+**Stuart–Maxwell** test of whether each class is predicted as often as it
+occurs. With `proba` it adds the **ranked probability score** with skill vs a
+class-prior baseline, per-**cumulative-cut** calibration (`P(y > c_k)`
+observed vs predicted, Brier, AUC; BH across cuts), the share of
+**multi-peaked** probability rows (a nominal model in disguise), and whether
+predicting each row's **median class** instead of the argmax would cut MAE.
+Note that even a calibrated model's argmax is compressed toward common
+classes; the range/marginal findings are about the hard decisions you ship.
+
+```python
+from ml_xray.ordinal import OrdinalDiagnostics
+
+order = ["none", "mild", "moderate", "severe"]
+report = OrdinalDiagnostics(classes=order).fit(
+    y_test, proba=model.predict_proba(X_test), y_train=y_train
+)
+print(report.summary())     # agreement, far errors, direction, cuts, per-class table
+report.ok                   # False when any finding was raised
+report.miscalibrated_cuts() # e.g. P(y > mild) observed 0.64 vs predicted 0.81
+report.to_html("ordinal.html")
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
