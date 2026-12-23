@@ -119,6 +119,39 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.uplift` — uplift / treatment-effect model diagnostics
+
+Evaluate a model that predicts *who responds to a treatment* (coupons,
+nudges, drugs) on held-out experiment rows: `treatment` (0/1), `outcome` and
+the predicted uplift. Nothing is trained; only predictions are inspected.
+
+- **Ranking** — uplift (cumulative-gain) and Qini curves evaluated at tie-block
+  ends, AUUC and Qini coefficient vs random targeting with arm-stratified
+  bootstrap CIs, and a permutation test both ways (better than random /
+  inverted sign).
+- **Per-bin uplift** — score quantile bins with observed treated-minus-control
+  uplift and Welch CIs; significantly harmed bins ("sleeping dogs") flagged
+  with Benjamini–Hochberg; top-minus-bottom test.
+- **Calibration** (`score_scale="outcome"`) — chi-square of predicted vs
+  observed per bin, weighted calibration slope (over-/under-confident
+  effects), mean predicted vs measured ATE.
+- **Validity** — score-vs-treatment AUC (must be ~0.5 in a randomised test),
+  treated share vs a stated propensity, extreme per-row propensities
+  (`propensity=` array switches everything to IPW), covariate SMDs with `X`.
+- **Policy** — with a per-treated `cost`, the best fraction to treat and its
+  net gain vs treating everyone (in-sample, so optimistic).
+
+```python
+from ml_xray.uplift import UpliftDiagnostics
+
+report = UpliftDiagnostics(n_bins=10, cost=0.02).fit(
+    treatment, outcome, predicted_uplift, X=X_eval, propensity=0.5
+)
+print(report.summary())
+report.bins            # per-bin predicted vs observed uplift
+report.to_html("uplift.html")
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
