@@ -119,6 +119,43 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.multilabel` — multi-label classifier diagnostics
+
+Evaluate a model that tags each row with any subset of `L` labels, from the
+binary `(n, L)` truth matrix and the model's scores (or hard predictions).
+Nothing is trained; only predictions are inspected.
+
+- **Per label** — support, precision/recall with Wilson CIs, F1, ROC-AUC with
+  a Hanley–McNeil CI and a one-sided test against chance, and an exact test of
+  false positives vs false negatives (systematic over-/under-prediction at the
+  threshold). Each family is Benjamini–Hochberg corrected.
+- **Overall** — micro / macro / samples F1 with row-bootstrap CIs, Hamming
+  loss, subset accuracy (Wilson CI), samples Jaccard, macro AUC; a large
+  macro-vs-micro gap is flagged.
+- **Labels per row** — true vs predicted cardinality with a Wilcoxon
+  signed-rank test, and the share of labelled rows that get no prediction.
+- **Substitutions** — for each ordered pair `i -> j`, among rows with `i` but
+  not `j`: is missing `i` associated with falsely predicting `j`? (one-sided
+  Fisher exact, BH).
+- **Spurious co-prediction** — label pairs whose predictions are coupled
+  beyond what the truth explains (Cochran–Mantel–Haenszel stratified on the
+  true pair, so plain over-prediction doesn't count).
+- **Rare / untestable labels** — fewer than `min_support` positives, or no
+  positives / negatives at all. Labels that are never predicted or rank at
+  chance (with enough support) fail the `ok` gate.
+
+```python
+from ml_xray.multilabel import MultilabelDiagnostics
+
+report = MultilabelDiagnostics(threshold=0.5, min_support=10).fit(
+    Y_test, proba_test, labels=label_names
+)
+print(report.summary())
+report.labels       # per-label table
+report.confusions   # substituted label pairs
+report.to_html("multilabel.html")
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
