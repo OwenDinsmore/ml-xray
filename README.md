@@ -119,6 +119,38 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.anomaly` — anomaly-detection evaluation
+
+Judge an anomaly detector (fraud score, monitoring alert, sensor fault
+detector) from its scores and ground-truth labels, without the metrics that
+flatter it at low prevalence.
+
+- **Ranking**: ROC-AUC and average precision with bootstrap 95% CIs (whole
+  series are resampled when `series` is given) and AP lift over prevalence.
+- **Alert budgets**: precision / recall at the top `k` scores (tie-aware),
+  Wilson CIs and a hypergeometric test against random alerting.
+- **Events** (time-ordered data): runs of positive labels per series are
+  events; detection with `early` / `tolerance` windows, event recall vs the
+  exact chance level of random alerts at the same rate, detection delay
+  (steps and time units), false alert episodes per 1k points, recall by event
+  length.
+- **Point-adjust check**: point-adjusted F1 next to raw F1, event F1 and the
+  PA-F1 that random alerts would score.
+- **Per series**: missed events and series that page significantly more than
+  the rest (conditional binomial test, BH-controlled).
+
+```python
+from ml_xray.anomaly import AnomalyEvaluation
+
+report = AnomalyEvaluation(budget=0.01, tolerance=3).fit(
+    scores, labels, time=df["ts"], series=df["machine"]
+)
+print(report.summary())       # AUROC/AP, budget table, event recall, findings
+report.missed_events()        # incidents nobody was paged for
+report.flagged_series()       # noisy machines
+report.to_html("anomaly.html")
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
