@@ -119,6 +119,43 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.agreement` — annotator agreement QA
+
+Audit multi-rater labels before you train on them: do annotators agree more
+than chance, who drifts from the panel, which classes are ambiguous, and which
+items need adjudication. Takes a long table (`item, annotator, label`) or a
+wide `items × annotators` matrix with missing ratings as NaN; items may have
+different numbers of raters.
+
+- **Krippendorff's alpha** (`nominal` / `ordinal` / `interval` / `ratio`) with
+  an item-bootstrap 95% CI, plus Fleiss' kappa (varying raters per item) and
+  pairwise percent agreement; graded `reliable` (≥ 0.8) / `tentative`
+  (≥ 0.667) / `unreliable`.
+- **Per annotator**: agreement with the leave-one-out plurality vs the rest of
+  the panel (Fisher exact, BH-controlled), paired **label-use bias** (uses a
+  class more/less than the others *on the same items*, so a hard batch is not
+  bias) and, for ordered levels, **severity** (rates higher/lower than the
+  others). A sequential screen drops each flagged annotator from the reference
+  before re-testing the rest, so one biased rater does not make everyone else
+  look biased.
+- **Per class**: one-vs-rest alpha and specific agreement vs chance, and the
+  most confused class pairs (observed / expected coincidences).
+- **Per item**: plurality label and share, strict majority, ties and entropy —
+  `hard_items()` lists the items to adjudicate, `consensus()` the plurality
+  labels; `pairwise_kappa` is the annotator × annotator Cohen's kappa matrix.
+
+```python
+from ml_xray.agreement import AnnotatorAgreement
+
+report = AnnotatorAgreement(level="nominal").fit(
+    ratings, item="item_id", annotator="rater", label="label"
+)
+print(report.summary())          # alpha, per-annotator / per-class tables, findings
+report.hard_items(20)            # items to send to adjudication
+report.flagged_annotators()      # low agreement, label-use bias or severity
+report.to_html("agreement.html")
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
