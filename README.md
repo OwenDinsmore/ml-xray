@@ -119,6 +119,33 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.power` — is the evaluation set big enough?
+
+A 300-row test set gives an accuracy of ±5 points; a 40-row slice, ±15; and
+"no significant difference" between two models on a few thousand rows often
+means the set could not have seen one. `EvaluationPower` takes predictions
+already scored on an evaluation set and reports, per metric, the confidence
+interval and half-width (Wilson for accuracy / recall / precision /
+specificity on their effective denominators, Hanley-McNeil for ROC-AUC, t
+intervals for MAE / RMSE), and the **rows needed** for a target half-width.
+It gives the **minimum detectable difference** between two models at your
+`alpha` / `power`: paired on per-row losses when a second model's predictions
+are passed (correlated errors buy power), or an independent-errors planning
+bound otherwise. With `target_difference` it reports the rows and current power
+to detect that gain, and flags comparisons that came out non-significant but
+were below the MDD (inconclusive, not equivalent). With `groups` it lists
+slices too small to trust.
+
+```python
+from ml_xray.power import EvaluationPower
+
+report = EvaluationPower(target_half_width=0.02, target_difference=0.01).fit(
+    y_true, pred_v1, proba=p_v1, groups=X_eval["region"], y_pred_b=pred_v2
+)
+print(report.summary())
+report.metrics, report.comparison, report.slices.head()
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
