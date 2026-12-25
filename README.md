@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-deployment | `ml_xray.priorshift` | Label shift from unlabelled production predictions — estimate the new class mix, test the label-shift assumption, prior-correct probabilities. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,44 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.priorshift` — label shift without target labels
+
+Production traffic rarely comes with labels, but its *class mix* drifts (fraud
+rates, disease prevalence, a new market). `PriorShift` takes labelled
+validation rows with the model's probabilities plus the model's probabilities
+on unlabelled target rows, and reports:
+
+- **target class priors** from three estimators with bootstrap CIs — `bbse`
+  (black-box shift estimation, inverts the validation confusion matrix),
+  `mlls` (Saerens EM, lowest variance, needs calibration) and `signature`
+  (maximum likelihood on `(predicted class, confidence bin)` cells, no
+  calibration needed). A shift is flagged only when the predicted-label
+  distribution differs (chi-square) **and** the prior moved by ≥ `min_shift`
+  total variation distance.
+- **a label-shift assumption test**: under pure label shift the target cells
+  must be a mixture of the validation class profiles. A G test with a
+  parametric bootstrap that also resamples the validation profiles flags
+  covariate/concept shift, where prior estimates and corrections can't be
+  trusted. (Not rejecting is not proof: mild covariate shift can pass.)
+- **calibration-in-the-large check**: EM on the validation set should give back
+  its own label frequencies; a gap larger than both `calibration_tol` and 3
+  bootstrap SEs switches the recommendation from `mlls` to `signature`.
+- **expected target performance**: under label shift `P(yhat | y)` is fixed,
+  so target accuracy and per-class precision follow from the estimated prior;
+  importance weights `q_y / p_y` also score the prior-corrected classifier
+  (accuracy and log-loss change with CIs). Identifiability is checked
+  (condition number of `P(yhat | y)` and predicted/true dependence).
+
+```python
+from ml_xray.priorshift import PriorShift
+
+report = PriorShift().fit(y_val, proba_val, proba_prod)   # no production labels
+print(report.summary())
+report.priors                    # source vs target prior per class, with CIs
+proba_prod_fixed = report.adjust(proba_prod)       # p(y|x) * q_y / p_y
+w = report.source_weights(y_val)  # re-weight validation metrics to the target mix
 ```
 
 ## Design principles
