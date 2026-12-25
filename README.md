@@ -119,6 +119,35 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.segmentation` — semantic segmentation evaluation
+
+mIoU alone hides small objects that are never found, classes hallucinated into
+empty scenes and sloppy edges. `SegmentationEval` scores integer label masks
+(one class id per pixel, `ignore_index` pixels excluded):
+
+- **Region scores** per class (IoU, Dice, pixel precision/recall) and overall
+  (mIoU, pixel accuracy, mean class accuracy, frequency-weighted IoU) from the
+  dataset confusion matrix, with **image-bootstrap** CIs.
+- **Boundary F1** (BF score) per class within `boundary_tolerance` pixels.
+- **Image-level presence errors**: share of images containing a class with no
+  predicted pixel of it (`missed_image_rate`) and of images without it that get
+  some (`hallucinated_image_rate`).
+- **Component recall by size**: each connected ground-truth component counts as
+  found when ≥ `component_overlap` of it is predicted; recall split into
+  small/medium/large (COCO area thresholds by default).
+- Row-normalised **confusion**, top confused pairs, **worst images** by
+  per-image mIoU, and **findings** (weak classes whose IoU CI is below mIoU,
+  boundary gaps, small-object misses, missed/hallucinated images, confusions).
+
+```python
+from ml_xray.segmentation import SegmentationEval
+
+report = SegmentationEval(class_names=names, ignore_index=255).fit(gt_masks, pred_masks).report()
+print(report.summary["miou"], report.summary["miou_ci"])
+print(report.by_class)        # IoU + CI, Dice, boundary F1, presence errors, size recall
+print(report.to_markdown())   # PR-comment / job-summary friendly
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
