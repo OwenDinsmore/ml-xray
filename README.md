@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.detection` | Object-detection evaluation — COCO mAP with bootstrap CIs, per class and size, and which error type (class / box / duplicate / background / missed) costs the most AP. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,38 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.detection` — object-detection evaluation
+
+A single mAP number hides *why* a detector loses AP. `DetectionEval` takes
+ground-truth boxes and scored detections (one row per box, keyed by
+`image_id`; `xyxy` or `xywh`, or one column of 4-sequences) and reports:
+
+- **COCO-style AP** — greedy score-ordered matching per image and class,
+  101-point interpolation (or all-point `method="voc"`), `AP50`, `AP75` and
+  `AP` over IoU 0.50:0.95, per class and by object size (small / medium /
+  large), with image-level bootstrap intervals for every headline and
+  per-class number. Ignore regions (`ignore_col`, e.g. `iscrowd`) absorb
+  detections; `max_dets` keeps the top detections per image.
+- **error breakdown** in the spirit of TIDE — each false positive at IoU 0.5
+  is `cls` (right box, wrong class), `loc` (right class, 0.1 ≤ IoU < 0.5),
+  `both`, `dupe` (object already matched) or `bkg`; unexplained unmatched
+  objects are `missed`. Each type is fixed by an oracle and the **AP50 gain
+  from fixing it** is reported, plus all-FP / all-FN oracles.
+- **where** — most confused class pairs, per-class error counts, best-F1
+  operating point per class, per-class PR curves, and the images with the
+  most errors at the global best-F1 score threshold.
+
+```python
+from ml_xray.detection import DetectionEval
+
+report = DetectionEval().fit(gt_df, pred_df)   # no model needed
+print(report.summary())
+report.per_class.sort_values("ap50")   # AP / AP50 / AP75 with CIs, best-F1 threshold
+report.errors["dap"]                  # AP50 gain from fixing each error type
+report.confusions.head()              # (predicted, actual) class confusions
+report.pr_curve("person")             # precision / recall / score at IoU 0.5
 ```
 
 ## Design principles
