@@ -119,6 +119,44 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.spans` — entity-level NER / span evaluation
+
+Token accuracy hides span errors (`[New York] City` is 2/3 tokens right and 0/1
+entities right). `SpanEvaluation` scores **entities**:
+
+- **Decoding** of BIO/IOB2, IOB1 and BIOES/IOBES/BILOU tag sequences into
+  `(doc, start, end, type)` spans (`end` exclusive). `decode="lenient"` repairs
+  ill-formed sequences exactly like `conlleval` / `seqeval`'s default mode;
+  `decode="strict"` drops invalid chunks (seqeval `mode="strict"`). Invalid
+  transitions (orphan `I-`, unclosed BIOES chunks, misplaced IOB1 `B-`, wrong
+  prefixes) are counted per side in `report.tag_issues`.
+- **Strict entity P/R/F1** (seqeval-compatible), micro, macro and per type, with
+  **document-bootstrap** percentile CIs.
+- **Matching modes** (`report.modes`, one-to-one): `strict` (bounds + type),
+  `exact` (bounds only), `type` (overlap, same type), `partial` (overlap, partial
+  credit 0.5). `type − strict` is the F1 lost to boundary errors, `exact − strict`
+  the F1 lost to type errors.
+- **Error breakdown** (`report.errors`, `report.error_examples`): every
+  unmatched span lands in exactly one of `type`, `boundary`, `boundary_type`,
+  `merged` (one prediction covers several gold entities), `split` (one gold
+  entity predicted in pieces), `complex`, `missed`, `spurious`.
+- **Type confusion** (`report.confusion`, gold × predicted with `(none)`) and
+  **weak types** — types whose F1 CI lies entirely below the overall micro F1
+  (support ≥ `min_support`), with their dominant error.
+
+```python
+from ml_xray.spans import SpanEvaluation
+
+# tag sequences, one list per sentence/document ...
+report = SpanEvaluation(scheme="BIO", n_boot=1000).fit(y_true_tags, y_pred_tags).report()
+# ... or spans: (doc, start, end, type) tuples or a DataFrame with those columns
+report = SpanEvaluation().fit(gold_spans_df, pred_spans_df, docs=all_doc_ids).report()
+
+print(report.summary["f1"], report.summary["f1_ci"], report.weak_types)
+print(report.by_type)          # support, P/R/F1, F1 CI, weak, top error per type
+print(report.to_markdown())    # PR-comment / job-summary friendly
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
