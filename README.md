@@ -119,6 +119,42 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.offpolicy` — off-policy evaluation
+
+Estimate how a new decision policy (recommender, ranker, pricing or bandit
+policy) would perform from logs of the policy it replaces — and whether the
+estimate can be trusted. Inputs are the logged actions, rewards and logging
+propensities (or the full logging probability matrix), the new policy's action
+probabilities (or deterministic actions) and, optionally, a reward model's
+predictions for every action.
+
+- **Estimates** — logged mean, DM, IPS, SNIPS, clipped IPS, doubly robust and
+  self-normalised DR, each with a bootstrap CI and a paired-bootstrap lift vs
+  the logging policy (CI + p-value). DR is recommended with a reward model,
+  SNIPS without.
+- **Weight diagnostics** — mean weight with CI (should be ~1), Kish ESS, max
+  weight, top-1% weight share and the PSIS **Pareto k-hat** (> 0.7: IPS is
+  unreliable).
+- **Support and reward model** — target mass on actions the logger never
+  takes; reward-model residual bias and DM-vs-DR disagreement.
+- **Per action / per group** — logging vs target mass, weights and IPS share
+  per action; lift, CI and ESS per segment (a policy that wins overall but
+  loses for one group is flagged).
+
+```python
+from ml_xray.offpolicy import OffPolicyEval
+
+report = OffPolicyEval(n_bootstrap=1000).fit(
+    logs["action"], logs["reward"], logs["propensity"],
+    target_proba=new_policy_proba,      # (n, n_actions)
+    reward_hat=reward_model_preds,      # optional, enables DM / DR
+    groups=logs["segment"],             # optional
+).report()
+print(report.estimates)                 # value, CI, lift, lift CI, p per estimator
+print(report.weights["ess"], report.weights["khat"])
+print(report.to_markdown())
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
