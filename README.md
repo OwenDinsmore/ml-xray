@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.recsys` | Recommender beyond-accuracy audit — coverage, popularity bias, novelty, personalisation, diversity, calibration. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,47 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.recsys` — recommender beyond-accuracy audit
+
+Accuracy metrics say whether the held-out item was found; `RecsysAudit` says
+what kind of lists a recommender hands out, from the top-k lists alone (plus,
+optionally, the training interactions, item vectors, item categories and user
+groups):
+
+- **coverage** of the catalogue, its long tail and cold items; duplicate,
+  short and unknown-item lists;
+- **exposure concentration** (Gini, effective items, top-1% share; uniform or
+  rank-discounted) vs training popularity — does it amplify popularity?
+- **popularity bias**: ARP, APLT, and the position between a random (0) and a
+  most-popular (1) recommender; **popularity lift by user type**
+  (niche / diverse / blockbuster, grouped on a random half of each history and
+  measured on the other half so regression to the mean can't fake a lift);
+- **novelty** (self-information), **already-consumed** share,
+  **personalisation** (pairwise Jaccard, share of users given the same list);
+- **intra-list diversity** vs the exact random-list expectation;
+- **category calibration** (Steck KL) and crowded-out / over-served genres;
+- **user-group gaps** for every per-user metric, bootstrap CI + BH-adjusted p.
+
+All intervals are user-bootstrap percentiles; findings are plain-language and
+severity-ranked.
+
+```python
+from ml_xray.recsys import RecsysAudit
+
+report = RecsysAudit(k=10).fit(
+    recs,                       # DataFrame user,item[,rank|score] or {user: [items]}
+    interactions=train,         # user,item rows the model was trained on
+    item_vectors=item_emb,      # optional DataFrame indexed by item
+    item_categories=genres,     # optional item -> label (or list of labels)
+    user_groups=segments,       # optional user -> group
+    score_col="score",
+).report()
+
+print(report.popularity["popularity_position"], report.coverage["catalog"])
+print(report.popularity_groups)   # niche / diverse / blockbuster lift with CIs
+print(report.to_markdown())       # findings for a PR comment / job summary
 ```
 
 ## Design principles
