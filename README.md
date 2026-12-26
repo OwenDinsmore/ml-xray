@@ -119,6 +119,35 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.decay` — performance decay over time
+
+Once labels arrive for production predictions, ask whether the model has got
+worse, when, and why. Metrics per calendar (`"W"`, `"M"`, ...) or equal-count
+window with row-bootstrap CIs; a **trend** test (inverse-variance
+meta-regression with DerSimonian-Laird between-window variance, plus
+Mann-Kendall / Sen's slope); **change points** by binary segmentation of the
+per-row loss, each split tested by permuting whole windows (so clustered
+noise inside a window can't fake a break; a temporary dip yields two change
+points); **reference vs recent** gap with a bootstrap CI; per-**slice** gaps
+with BH q-values and an exact shift-share split of the loss change into
+*within-slice*, *mix* and *new levels*; and per-feature **drift attribution** —
+the loss the reference rows would have under the recent distribution of that
+feature (also for `<label>` and `<prediction>`). Metrics: accuracy, error,
+log_loss, brier, auc, mae, mse, rmse, r2.
+
+```python
+from ml_xray.decay import DecayEval
+
+report = DecayEval(windows="W").fit(
+    y_true, y_pred, timestamps, groups=df[["region"]], X=df[features]
+).report()
+print(report.summary())
+print(report.changepoints)        # when it changed, before/after metric, p
+print(report.mix)                 # worse within slices, or a different mix?
+print(report.drift.head())        # which shifted feature explains the decay
+print(report.to_markdown())
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
