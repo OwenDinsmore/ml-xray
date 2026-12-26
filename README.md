@@ -119,6 +119,45 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.clustering` — clustering evaluation
+
+One ARI or silhouette number doesn't say which clusters are wrong, whether the
+score beats chance, or whether the clusters survive a rerun. `ClusteringEval`
+scores cluster assignments you already have (it never fits a clusterer), with
+any of reference classes `y_true`, the features `X` and a second clustering
+`labels_alt` (another seed, subsample or algorithm):
+
+- **Agreement** with `y_true`: ARI, AMI, NMI (= V-measure), homogeneity,
+  completeness, Fowlkes-Mallows, purity and inverse purity, with row-bootstrap
+  CIs and a fixed-cluster-size permutation null (ARI p-value; *chance NMI*
+  shows NMI inflation from many small clusters).
+- **Composition**: per cluster majority class, purity and classes needed to
+  cover 90% (*merged* clusters); per class the share in its best cluster and
+  clusters needed to cover 90% (*split* classes); the full contingency table.
+- **Geometry** with `X`: exact per-point silhouettes (subsampled above
+  `sample_size` rows, any SciPy metric) with a CI, per-cluster mean silhouette,
+  negative-silhouette share and nearest cluster, plus Davies-Bouldin and
+  Calinski-Harabasz.
+- **Stability** with `labels_alt`: ARI between the runs with a CI and each
+  cluster's best Jaccard match (below 0.5 the cluster has dissolved).
+- **Findings**: chance-level agreement, merged clusters, split classes, poorly
+  separated or unstable clusters, a dominant cluster, heavy noise, NMI
+  inflation, singleton fragmentation.
+
+Noise points (`noise_label=-1`, as from DBSCAN/HDBSCAN) never enter geometry.
+For agreement they count as singletons by default (`noise="singletons"`), so
+calling points noise isn't free; `"cluster"` pools them and `"exclude"` drops
+them.
+
+```python
+from ml_xray.clustering import ClusteringEval
+
+report = ClusteringEval().fit(labels, y_true=y, X=X, labels_alt=labels_seed2).report()
+print(report.summary["ari"], report.summary["ari_ci"], report.summary["silhouette"])
+print(report.by_cluster)      # size, purity, silhouette, nearest cluster, stability
+print(report.to_markdown())   # PR-comment / job-summary friendly
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
