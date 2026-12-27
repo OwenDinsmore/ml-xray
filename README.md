@@ -119,6 +119,38 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.irt` — item response theory audit of a benchmark
+
+Per-item right/wrong results for k models on a benchmark in (a wide
+models × items 0/1 matrix, NaN = not run, or long model/item/correct rows),
+an IRT audit out. A **Rasch** or **2PL** model is fitted by joint MAP with weak
+priors (discrimination is not forced positive) and reported per **item**:
+proportion correct, corrected item-rest correlation with BH q-values,
+difficulty, discrimination, Fisher information at the evaluated models'
+abilities, infit/outfit, and a status — `all_correct` / `all_wrong` (cannot
+separate models; all-wrong items are often broken keys),
+`negative_discrimination` (stronger models miss it more: likely mislabeled)
+or `misfit`. Per **model**: accuracy and ability with item-bootstrap CIs,
+rank ranges, `P(above next)` and an outfit-based **aberrant** flag (solves
+hard items while missing easy ones — a contamination hint). It also lists
+pairs ranked differently by accuracy and by ability, the test information
+curve and the **effective number of items**, scores Rasch / 2PL / item-mean /
+model-mean on **held-out cells** (is there real ability structure, does 2PL
+earn its parameters?), and `subset(k)` picks the k most informative items and
+shows how well accuracy on them reproduces the ranking vs random subsets.
+
+```python
+from ml_xray.irt import IRTEval
+
+report = IRTEval(model="2pl", n_boot=200).fit(results)   # rows = models, cols = items
+# or IRTEval().fit(long_df, model_col="model", item_col="item_id", correct_col="correct")
+print(report.summary())
+print(report.items.query("status != 'ok'"))  # broken, saturated, mislabeled items
+print(report.models[["accuracy", "theta", "theta_lo", "theta_hi", "rank_lo", "rank_hi"]])
+print(report.heldout)                       # log loss: rasch / 2pl / item_mean / model_mean
+print(report.subset(100)["tau_selected"])   # 100-item subset vs full ranking
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
