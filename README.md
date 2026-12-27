@@ -119,6 +119,36 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.benchmark` — compare models across datasets / folds
+
+Scores for k models on N datasets (or CV folds) in, the Demšar (2006)
+protocol plus its Bayesian follow-ups out: per-dataset **ranks**, the
+**Friedman** test (tie-corrected, matches SciPy) and **Iman-Davenport F**, the
+**Nemenyi critical difference** with the groups of indistinguishable models
+(and a CD diagram via `plot_cd()`), Holm-adjusted rank tests against a
+**control**, per pair **win/tie/loss** with a sign test, **Wilcoxon**
+signed-rank (Holm) and the **Bayesian signed-rank** test giving P(a better) /
+P(practically equivalent) / P(b better) for a `rope`. With per-fold scores it
+adds, per dataset and pair, the naive paired t-test next to the
+**Nadeau-Bengio corrected** resampled t-test and the **Bayesian correlated
+t-test**, and flags comparisons that are only significant because CV folds
+share training data.
+
+```python
+from ml_xray.benchmark import BenchmarkEval
+
+# wide: rows = datasets, columns = models (or long: dataset/model/score columns)
+report = BenchmarkEval(higher_is_better=True, rope=0.01, control="baseline").fit(scores)
+print(report.summary())
+print(report.models)              # mean rank, scores, datasets won, top group
+print(report.cliques)             # models not significantly different (Nemenyi)
+print(report.pairs[["model_a", "model_b", "wilcoxon_p_holm", "p_a_better", "p_rope"]])
+
+# per-fold scores from repeated 10-fold CV
+report = BenchmarkEval().fit(cv_scores, fold=["repeat", "fold"])  # n_test/n_train = 1/9
+print(report.folds[["dataset", "model_a", "model_b", "p_naive", "p_corrected"]])
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
