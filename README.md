@@ -119,6 +119,35 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.pairwise` — head-to-head evaluation and judge QA
+
+For arena-style or A/B preference data (human raters or LLM judges), one row
+per comparison: the model in slot A, the model in slot B and the verdict
+(`"a"` / `"b"` / `"tie"`, the winner's name, or slot A's score). Fits
+**Bradley-Terry** ratings (ties = half a win) jointly with a **position
+effect** on an Elo-like scale, with bootstrap CIs, **rank ranges**, `P(best)`
+and a pairwise `P(i stronger than j)` matrix — resampling whole items when
+`item=` is given. Checks that the leaderboard means something: comparison-graph
+**connectivity**, per-pair observed vs expected score (BH q-values) and
+**intransitive triads**. Audits the judge: first-slot bias at equal strength,
+**order-swap consistency** (same item judged in both orders), and with
+`judge=`, inter-judge **Fleiss' kappa** plus each judge's agreement with the
+leave-one-out majority.
+
+```python
+from ml_xray.pairwise import PairwiseEval
+
+report = PairwiseEval(n_boot=500).fit(
+    df["model_a"], df["model_b"], df["winner"], item=df["prompt_id"], judge=df["judge"]
+).report()
+print(report.summary())
+print(report.models)              # rating, CI, rank range, P(best), win/tie/loss
+print(report.position)            # first-slot advantage at equal strength
+print(report.consistency)         # does the verdict survive swapping the order?
+print(report.triads)              # A > B > C > A cycles
+print(report.to_markdown())
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
