@@ -103,6 +103,34 @@ for s in report.slices[:5]:
     print(s.describe(), s.support, s.metric_value, s.delta, s.p_value)
 ```
 
+### `ml_xray.robustness` — prediction stability
+
+Does the prediction survive tiny, plausible input changes? Give it any
+`predict` (and optionally `predict_proba`) callable plus evaluation rows — the
+model is never retrained. With a seeded RNG it adds Gaussian noise scaled by each
+numeric feature's standard deviation (a sweep of amplitudes, with clean vs
+perturbed accuracy/MAE and a paired row-bootstrap CI), perturbs one feature at a
+time (noise for numeric, a swap to another frequent level for categoricals, the
+adjacent level for ordered categoricals, a flip for booleans) to rank feature
+sensitivity with bootstrap CIs, sets each feature to missing (flip rate, or
+"raises"), and checks declared monotonicity constraints by stepping a feature up
+0.1/0.5/1 sd. Rows that flip under the primary noise are split into
+`near_boundary` (small top-1 vs top-2 margin — expected) and `confident_flip`
+(large margin yet flips — a jagged decision surface).
+
+```python
+from ml_xray.robustness import RobustnessEval
+
+report = RobustnessEval(noise_scale=0.05, monotone={"income": +1, "debt": -1}).fit(
+    model.predict, X_test, y_test, predict_proba=model.predict_proba
+)
+print(report.summary())
+report.features      # per-feature sensitivity, CI, missing-value behaviour
+report.rows          # rows that flip, with margin and status
+report.monotonicity  # violation rate (Wilson CI), worst drop, worst rows
+print(report.to_markdown())
+```
+
 ### `ml_xray.embed` — embedding diff (Phase 3)
 
 Compare two embedding spaces — v1 vs v2, or embeddings over time — to see what
