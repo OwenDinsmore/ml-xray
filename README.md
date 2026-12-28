@@ -119,6 +119,36 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.decision` — is acting on the model worth it?
+
+A good AUC does not mean the model is worth acting on. Decision curve analysis
+asks, at every threshold probability `t` where someone would act (the
+exchange rate is `t/(1-t)` false positives per true positive), whether acting
+on the model beats acting on everyone or on no one. `DecisionCurve` takes
+predicted probabilities already scored on an evaluation set (one model or a
+dict / DataFrame of models) and reports net benefit with paired row-bootstrap
+CIs, the gain over the best default strategy with BH-adjusted tests, and the
+threshold ranges where each model is significantly **useful** or **harmful**;
+standardised net benefit and net interventions avoided per 100 rows; the
+benefit the probabilities *claim* if calibrated versus what is observed
+(`overstated_benefit`); a cross-fitted cutoff check that flags thresholds where
+acting at a different score cutoff gives more net benefit than the calibration
+null allows (`miscalibrated_cutoff`, with the better cutoff); a paired model
+comparison and P(best) over `threshold_range`; and, with `groups`, groups for
+which acting on the model is worse than that group's own default. For
+case-control evaluation sets pass the population `prevalence`.
+
+```python
+from ml_xray.decision import DecisionCurve
+
+report = DecisionCurve(threshold_range=(0.05, 0.30)).fit(
+    y_true, {"v1": p_v1, "v2": p_v2}, groups=X_eval["site"]
+)
+print(report.summary())
+report.curves, report.ranges, report.comparison, report.groups
+report.plot()  # needs matplotlib
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
