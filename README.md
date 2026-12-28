@@ -119,6 +119,32 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.ensemble` — is the ensemble worth it?
+
+An ensemble only pays for itself when its members make *different* mistakes.
+`EnsembleAudit` takes member predictions already scored on an evaluation set
+(class labels, positive-class probabilities, `(n, k)` probability matrices or
+regression predictions) and reports the ensemble's score versus every member
+with paired row-bootstrap CIs, and its gain over the **best** member with the
+best member re-selected inside each replicate (`no_gain` / `worse_than_best`);
+pairwise diversity — disagreement, Yule's Q, double fault vs its independence
+expectation, correlation of correctness or residuals, Cohen's kappa — and the
+Kohavi-Wolpert variance, entropy measure, interrater kappa, oracle score and
+coincident-failure distribution (`shared_blind_spot`); leave-one-member-out
+contributions with BH-adjusted tests and a verdict per member (`helps`,
+`harmful`, `redundant`, `unclear`) plus `near_duplicate` pairs; and the exact
+ambiguity decomposition (ensemble error = mean member error - ambiguity, MSE or
+Brier) with the own-error / cross-member split of the ensemble MSE.
+
+```python
+from ml_xray.ensemble import EnsembleAudit
+
+report = EnsembleAudit().fit(y_true, {"gbm": p_gbm, "rf": p_rf, "lr": p_lr})
+print(report.summary())
+report.members, report.pairwise, report.leave_one_out, report.decomposition
+report.plot()  # needs matplotlib
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
