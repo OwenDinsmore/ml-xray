@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.hierarchy` | Hierarchical (taxonomy) classifiers — hP/hR/hF, accuracy by depth, are errors closer than chance, leaky branches. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,29 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.hierarchy` — taxonomy-aware error analysis
+
+When classes form a tree, calling a *tabby* a *siamese* is a smaller mistake
+than calling it a *truck*. `HierarchyEval` takes true/predicted labels and a
+`child -> parent` map and reports Kiritchenko hierarchical precision/recall/F1
+and mean tree distance with bootstrap CIs, accuracy after truncating to each
+depth (Wilson CIs) plus where errors first split, whether wrong predictions are
+**closer in the tree than chance** (exact expected distance under the model's
+own prediction mix, Monte Carlo p-value), per-branch recall/precision vs the
+same depth with BH-tested `weak_branch` flags, and coarse (internal-node)
+predictions scored as correct-but-coarse or wrong.
+
+```python
+from ml_xray.hierarchy import HierarchyEval
+
+parents = {"tabby": "cat", "siamese": "cat", "cat": "animal", "truck": "vehicle"}
+report = HierarchyEval().fit(y_true, y_pred, parents)
+print(report.summary())
+report.levels               # accuracy per depth + where errors split
+report.weak_branches()      # branches that leak rows or absorb other branches
+report.plot("distance")     # error tree distance vs chance
 ```
 
 ## Design principles
