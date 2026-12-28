@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Causal | `ml_xray.propensity` | Propensity-score audit — overlap, weights, covariate balance, score calibration. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -118,6 +119,34 @@ report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
+
+### `ml_xray.propensity` — propensity overlap & balance audit
+
+Before trusting an IPW / ATT / overlap-weighted effect estimate, check the
+propensity scores you already have (ml-xray never fits the propensity model):
+**positivity** (common support, share of each arm outside it, overlap
+coefficient, Crump et al. 2009 optimal trimming bound and the rows it drops),
+**weights** (Kish ESS per arm, largest single-row and top-1% weight shares),
+**balance** per covariate (categoricals one-hot expanded) — SMD before/after
+weighting with stratified-bootstrap CIs, variance ratios, and covariates where
+weighting made balance *worse* — and **score calibration** (reliability table,
+ECE tested against treatments simulated from the scores, and the
+Horvitz-Thompson check `mean(T/e) = mean((1-T)/(1-e)) = 1`).
+
+```python
+from ml_xray.propensity import PropensityAudit
+
+report = PropensityAudit(estimand="ATE", smd_threshold=0.1).fit(X, treatment, propensity)
+print(report.summary())
+report.balance.query("status != 'balanced'")   # imbalanced / uncertain covariates
+report.overlap["crump_alpha"], report.weights["ess_treated"]
+report.plot()                 # love plot; report.plot(kind="overlap") for score histograms
+if not report:                # False if any covariate is imbalanced or got worse
+    ...
+```
+
+The bootstrap holds the scores fixed, so intervals cover sampling noise in the
+balance statistics, not re-estimation of the propensity model.
 
 ## Design principles
 
