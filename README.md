@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.transcripts` | Speech-to-text / OCR transcripts — WER/CER with CIs, substitution/deletion/insertion breakdown, hallucinations and loops, WER gaps by speaker group, candidate vs baseline. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,32 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.transcripts` — speech-to-text / OCR error analysis
+
+`TranscriptEval` takes reference and hypothesis transcripts (and optionally a
+group per utterance and a candidate system's hypotheses) and reports corpus
+WER, CER, sentence error rate and substitution/deletion/insertion rates with
+utterance-bootstrap CIs (plus WER before normalisation, flagged when casing or
+punctuation moves the score). Every utterance is aligned, giving the most
+frequent substitution pairs, most deleted/inserted words and per-word recall
+with Wilson CIs. Seq2seq failure modes are flagged per utterance: empty
+outputs, insertion bursts (hallucinations) and repetition loops not present in
+the reference. Per-group WER is tested against the rest of the corpus with a
+label-permutation test and BH correction (`group_gap`), and a candidate system
+gets a paired-bootstrap CI and sign-flip permutation p-value for its WER
+difference (`candidate_worse` is an error).
+
+```python
+from ml_xray.transcripts import TranscriptEval
+
+report = TranscriptEval().fit(refs, hyps, groups=speaker_accent, candidate=new_hyps)
+print(report.summary())
+report.substitutions.head()   # most frequent ref -> hyp swaps
+report.groups                 # WER per group, gap vs rest, q-values
+report.flagged()              # empty outputs, hallucinations, loops
+report.alignment(0)           # [(op, ref_word, hyp_word), ...]
 ```
 
 ## Design principles
