@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.spatial` | Spatial residual diagnostics — Moran's I and correlogram range, LISA hotspots, biased regions, honest block-bootstrap CIs, candidate vs baseline with spatial blocks. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,39 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.spatial` — spatial residual diagnostics
+
+`SpatialEval` takes row coordinates and residuals (or `y` and predictions; it
+never fits a model) and asks whether the errors are spatially clustered —
+house prices, yields, demand, disease rates, sensor readings. Coordinates are
+planar `(x, y)` or `(lat, lon)` degrees with `metric="haversine"` (km).
+
+- **Global Moran's I** on a row-standardised k-NN graph with a permutation
+  p-value and the normal-approximation z (`E[I] = -1/(n-1)`).
+- **Correlogram** — Moran's I per distance band (permutation-tested); the
+  first non-significant band gives the autocorrelation `range`, a block size
+  for spatial cross-validation.
+- **LISA hotspots** — local Moran's I with conditional permutation p-values and
+  BH; `high-high` clusters are under-predicted areas, `low-low` over-predicted.
+- **Regional bias** — mean residual per square block vs the rest (Welch t, BH).
+- **Honest uncertainty** — RMSE with row- and block-bootstrap CIs, their width
+  ratio and a Moran effective sample size.
+- **Candidate vs baseline** — block-bootstrap CI and block sign-flip test on the
+  squared-error difference. With the default block size the blocks are widened
+  to the loss difference's own correlogram range; the test is only valid when
+  blocks are larger than that range (too-small blocks over-reject).
+
+```python
+from ml_xray.spatial import SpatialEval
+
+report = SpatialEval(k=8).fit(coords, y=y, pred=pred, metric="haversine")
+print(report.summary())
+report.correlogram             # Moran's I by distance band
+report.hotspots                # rows in significant residual clusters
+report.blocks.query("flag")    # biased regions
+report.plot("map")             # residual map with LISA clusters ringed
 ```
 
 ## Design principles
