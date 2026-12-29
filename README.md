@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.sites` | Multi-site / external validation — per-site metrics pooled by random-effects meta-analysis, I² and new-site prediction interval, outlier sites, small-site effect, site-covariate meta-regression. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,32 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.sites` — does the model transport across sites?
+
+`SiteEval` takes labels, predictions and a site id per row (hospitals, stores,
+regions, customers; it never fits a model) and analyses per-site performance as
+a random-effects meta-analysis, the usual design for external / multi-centre
+validation. Per-site AUC (DeLong variance, logit scale), accuracy, observed /
+expected events (log scale), calibration slope, Brier score or MAE are pooled
+with REML or DerSimonian-Laird `tau^2` and a Hartung-Knapp CI. Heterogeneity is
+reported as Cochran's Q, `tau^2` with a Q-profile CI, `I^2` with its CI and the
+95% prediction interval for a *new* site; with `acceptable=(lo, hi)` you also
+get the chance that a new site lands outside the acceptable range
+(`new_site_risk`). Leave-one-site-out studentized residuals (BH-corrected) flag
+`outlier_site`s, an Egger-type regression on the site standard error tests for a
+small-site effect, and `site_covariates` (one row per site) are meta-regressed to
+explain the spread. The meta-analysis core reproduces metafor on the BCG trials.
+
+```python
+from ml_xray.sites import SiteEval
+
+report = SiteEval(metric="auc", acceptable=(0.7, None)).fit(y, score, sites=hospital)
+print(report.summary())
+report.sites.query("outlier")   # sites that differ from the rest
+report.pooled["pi"]             # where a new site's AUC is expected to land
+report.plot("forest")
 ```
 
 ## Design principles
