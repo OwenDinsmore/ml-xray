@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.counts` | Count predictions (Poisson / negative binomial) — deviance skill vs the mean, over/under-dispersion, excess zeros, rootogram and PIT fit, calibration slope and bins, group gaps, candidate vs baseline. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,34 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.counts` — count-prediction diagnostics
+
+`CountEval` takes observed counts and predicted means (claims, visits, defects,
+calls — any Poisson or NB2 negative-binomial model; it never fits one) and
+reports mean deviance, log score, deviance explained (`d2`) and log-score skill
+over the intercept-only prediction, MAE/RMSE/bias and observed/expected, all
+with row-bootstrap CIs. The Pearson dispersion is tested against Monte Carlo
+draws from the stated model (over/under-dispersion, with the moment estimate of
+the NB2 `alpha` that would match). Zeros are compared with their expected count;
+for an over-dispersed Poisson model they are re-tested under the matched NB2, so
+genuine zero inflation is separated from plain over-dispersion. The whole
+distribution is checked with a rootogram (simulated chi-square) and randomized
+PIT values (Dunn-Smyth, KS test). Calibration covers observed/expected overall,
+per predicted-mean bin (BH-corrected) and the slope of a Poisson regression on
+`log(mu)` with sandwich SEs (slope < 1: predictions too spread out). Declared
+groups are tested against the overall observed/expected (`group_gap`), and a
+`candidate=` set of means gets a paired-bootstrap CI and sign-flip test on the
+per-row log-score difference.
+
+```python
+from ml_xray.counts import CountEval
+
+report = CountEval().fit(y, mu, family="poisson", groups=region)
+print(report.summary())
+report.rootogram            # observed vs expected frequency of 0, 1, 2, ... K+
+report.plot("rootogram")    # hanging rootogram
 ```
 
 ## Design principles
