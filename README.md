@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Production | `ml_xray.labelfree` | Estimate production accuracy/F1/AUC before labels arrive (CBPE, ATC, DoC) with CIs and per-chunk alerts. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,43 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.labelfree` — performance without labels
+
+Production labels often arrive weeks late. `LabelFreeEval` takes a labelled
+reference set (validation or recent labelled traffic) with predicted
+probabilities, plus the predicted probabilities on unlabelled production rows,
+and estimates the production metrics:
+
+- **CBPE**: scores are recalibrated on the reference set with isotonic
+  regression, and production gets the *expected* confusion matrix — accuracy,
+  precision, recall, F1, positive rate and ROC AUC for binary models; accuracy
+  for multiclass. CIs come from a bootstrap that refits the calibrator and
+  redraws labels.
+- **ATC** (average thresholded confidence) and **DoC** (difference of
+  confidences) as independent accuracy estimates, plus the model's own raw
+  confidence for comparison.
+- **Assumption checks**: every estimator is cross-fitted on the reference set
+  and compared with the realised value (`estimator_unreliable`). CBPE vs ATC
+  disagreement is flagged (`methods_disagree`), as are production confidences
+  outside the reference range (`out_of_support`). All estimators assume
+  covariate shift (`P(y | score)` unchanged); for class-prior shift, see
+  label-shift estimation.
+- **Monitoring**: with `chunks=` (day / week / batch), you get a per-chunk
+  estimate with an `alert_sigma` band from the reference sampling spread
+  (`chunk_alert`). With `y_prod=` (once labels land), each estimate is scored
+  against the realised metric.
+
+```python
+from ml_xray.labelfree import LabelFreeEval
+
+rep = LabelFreeEval().fit(y_val, p_val, p_prod, chunks=prod_week)
+print(rep.summary())
+rep.estimates.query("method == 'cbpe'")   # estimate, CI, change vs reference
+rep.chunks.query("alert")                 # weeks outside the reference band
+if not rep:                               # False on a significant estimated drop
+    raise SystemExit("estimated production performance dropped")
 ```
 
 ## Design principles
