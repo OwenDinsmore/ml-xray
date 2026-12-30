@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.verification` | 1:1 matching / verification scores (face, speaker, entity resolution) — EER, FNMR@FMR with subject-cluster CIs, rule-of-30 support, group FMR/FNMR at the shared threshold, goat/lamb subjects, LLR calibration (Cllr), candidate vs baseline. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,37 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.verification` — verification / matching scores
+
+`VerificationEval` takes a similarity score per pair and genuine (mated) /
+impostor labels — face, speaker or fingerprint verification, entity resolution,
+near-duplicate matching; it never fits a model. It reports the EER, AUC, FNMR at
+fixed FMRs (`1e-2, 1e-3, 1e-4`), the normalised minimum detection cost and the
+PAV-calibrated `min_cllr`. Pairs that share a subject are not independent, so
+with `clusters=` every CI comes from a subject bootstrap and the report states
+how much narrower pair-level CIs would have been. Operating points with fewer
+than 30 expected false matches are flagged (Doddington's rule of 30). At the
+threshold for `operating_fmr`, declared `groups=` get FMR and FNMR rate ratios
+against the overall rate, tests against the rest (Fisher exact, or cluster-robust
+with `clusters=`) with BH correction, their own EER and the threshold they would
+need on their own. Per subject it finds Doddington's *goats* (genuine pairs that
+keep failing) and *lambs* (accepted by impostors far more often than average).
+With `llr=True` it checks whether the scores are calibrated log-likelihood
+ratios (`cllr` vs `min_cllr`, actual vs minimum DCF), and a `candidate=` matcher
+gets paired cluster-bootstrap CIs on the EER, FNMR, min DCF and AUC differences.
+
+```python
+from ml_xray.verification import VerificationEval
+
+report = VerificationEval(operating_fmr=1e-3).fit(
+    scores, is_same_person, clusters=probe_id, groups=demographic
+)
+print(report.summary())
+report.groups          # FMR / FNMR per group at the shared threshold
+report.subjects        # goats and lambs
+report.plot("det")     # DET curve on probit axes
 ```
 
 ## Design principles
