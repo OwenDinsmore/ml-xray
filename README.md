@@ -56,6 +56,7 @@ model object.
 | Pre-training | `ml_xray.lint` | Dataset QA: leakage, drift, label noise, duplicates, imbalance, outliers. |
 | Post-training | `ml_xray.slices` | Error analysis / slice discovery — find where a model underperforms. |
 | Post-training | `ml_xray.embed` | Embedding diff — compare two embedding spaces. |
+| Post-training | `ml_xray.keypoints` | Pose / keypoint evaluation — COCO OKS AP with bootstrap CIs, per-keypoint PCK, which error (jitter / left-right inversion / swap / miss) costs the most AP, group gaps, candidate comparison. |
 
 All three modules are implemented, return structured result objects, and emit
 self-contained HTML report sections that `ml-xray report` stitches into one file.
@@ -117,6 +118,44 @@ from ml_xray.embed import EmbeddingDiff
 report = EmbeddingDiff(k=10).fit(emb_a, emb_b, ids=ids).report()
 print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
+```
+
+### `ml_xray.keypoints` — pose / keypoint evaluation
+
+One COCO keypoint AP number hides *why* a pose model loses AP. `KeypointEval`
+takes ground-truth and predicted keypoints in long format (one row per
+`image_id`, `object_id`, `keypoint` with `x`, `y`; ground-truth visibility `v`
+and `area`, prediction instance `score`) and reports:
+
+- **COCO keypoint AP** — object keypoint similarity (OKS) with COCO sigmas for
+  the 17 COCO keypoints (or your own `sigmas`), greedy score-ordered matching,
+  101-point AP, `AP50`, `AP75`, `AP` over OKS 0.50:0.95, `AR`, medium / large
+  size breakdown, with image-bootstrap intervals. Matches `pycocotools` to
+  within 1e-4 on a mixed test scene.
+- **error breakdown** after Ronchi & Perona (2017) — every labelled keypoint of
+  a matched person is `good`, `jitter`, `inversion` (on the left/right
+  counterpart), `swap` (on another person) or `miss`; each type is fixed by an
+  oracle and the **AP gain from fixing it** is reported, plus perfect
+  rescoring (`score`), background false positives (`bkg`) and missed people
+  (`fn`).
+- **per keypoint** — PCK@alpha (normalised by `sqrt(area)` or a `norm_col`
+  such as head size for PCKh) and mean similarity with bootstrap CIs, median
+  normalised error, error-type shares, visible vs occluded PCK; per flip pair,
+  how often the whole pair is mirrored (Wilson CI).
+- **groups and candidates** — with `group_col`, per-group recall / OKS / PCK
+  and permutation-tested OKS gaps (BH-adjusted); `fit(gt, pred,
+  candidate=...)` gives a paired image-bootstrap AP and per-keypoint PCK
+  difference with a verdict.
+
+```python
+from ml_xray.keypoints import KeypointEval
+
+report = KeypointEval(group_col="crowding").fit(gt_df, pred_df)   # no model needed
+print(report.summary())
+report.errors                # count / share / AP gain per error type and oracle
+report.per_keypoint.sort_values("pck")
+report.flip_pairs            # left/right mirror rate per pair
+report.groups                # recall, OKS and PCK by group, gap tests
 ```
 
 ## Design principles
