@@ -119,6 +119,42 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.novelty` — performance vs closeness to training
+
+Is the held-out score measuring generalisation or lookup? `NoveltyAudit`
+measures each evaluation row's distance to its nearest training row on
+standardised features (categoricals one-hot). It ranks that distance against
+the training set's own leave-one-out nearest-neighbour distances, then flags
+exact and near duplicates and rows outside training support (beyond the 99th
+percentile). The report gives:
+
+- **Duplicate inflation**: the score on all rows minus the score without near
+  duplicates, with a bootstrap CI and a Welch test.
+- **Distance trend**: the score in equal-count distance bins over the clean
+  rows, each with a CI, plus the far-minus-near gap and a permutation test of
+  rank corr(distance, loss).
+- **Out-of-support gap**: the score on out-of-support rows vs in-support rows.
+- **1-NN lookup baseline** (`y_train=`): does the model beat copying the
+  nearest training row's label, overall and per bin?
+- **Expected production score** (`X_target=`, unlabelled): the per-stratum
+  scores reweighted to the target rows' novelty mix, with a CI. It also tests
+  the near-duplicate share in evaluation vs target.
+
+All tests share one Benjamini–Hochberg family. Metrics are `accuracy`,
+`log_loss`, `brier`, `abs_error`, `squared_error`, or a per-row `loss=`. No
+model is trained.
+
+```python
+from ml_xray.novelty import NoveltyAudit
+
+report = NoveltyAudit(near_dup_factor=0.1).fit(
+    X_train, X_test, y_test, y_pred, y_train=y_train, X_target=X_prod
+)
+print(report.summary())
+print(report.bins_frame())   # near_dup stratum + distance bins with CIs
+rows = report.to_frame()     # per-row distance, novelty percentile, flags
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
