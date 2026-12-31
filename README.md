@@ -119,6 +119,29 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.tracking` — multi-object tracking evaluation
+
+Is the tracker losing objects or swapping their identities? `TrackingEval`
+scores tracker output (`sequence, frame, id, x, y, w, h` rows, or `x, y` points
+with `geometry="point", max_distance=...`) against ground-truth tracks. It
+reports CLEAR MOT (MOTA, MOTP, FN/FP, identity switches, fragmentations,
+mostly-tracked/partially-tracked/mostly-lost tracks) and IDF1/IDP/IDR from the
+global id assignment, all with sequence-cluster bootstrap CIs (contiguous frame
+blocks when there are few sequences). Each switch is labelled a
+re-identification failure (after a missed frame) or a mid-track swap. The
+report also tests whether small boxes are missed more often than large ones,
+and with `compare=` it gives paired bootstrap tests of a candidate tracker's
+MOTA/IDF1/switch-rate change. Findings share one Benjamini–Hochberg family.
+
+```python
+from ml_xray.tracking import TrackingEval
+
+rep = TrackingEval(threshold=0.5).fit(gt_df, pred_df, compare=new_pred_df)
+print(rep.summary())
+rep.tracks_frame()     # per gt track: coverage, fragments, switches, MT/PT/ML
+rep.switches_frame()   # every switch, re-id failure vs swap
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
