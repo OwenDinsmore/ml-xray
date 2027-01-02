@@ -119,6 +119,36 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.reclassification` — does the new risk model improve on the old one?
+
+Replacing a risk model (a new feature, a new lab value, a retrain) is usually
+argued with a paired AUC test plus NRI/IDI, and each has known traps.
+`Reclassification` takes baseline and candidate probabilities scored on the
+same evaluation rows and reports DeLong's paired AUC test (tie-aware midrank
+form) with CIs; with risk `cutoffs`, the old x new category tables by outcome,
+the categorical NRI split into its **event** and **non-event** components, the
+continuous NRI>0 and the IDI, each with Pencina's test and class-stratified
+bootstrap CIs; Cook-Ridker reclassification calibration (observed vs predicted
+risk in every populated old x new cell, per model) and, for the rows the
+candidate moved up or down a category, which model's risk the observed rate
+agrees with; and paired Brier / log-loss differences. Because NRI and IDI can
+reward a miscalibrated candidate that only spreads its probabilities out, a
+significant NRI/IDI gain that neither the AUC nor a proper score backs is
+flagged `nri_without_score_gain`. With `groups`, groups where the candidate
+discriminates significantly worse are flagged. All tests share one BH family.
+
+```python
+from ml_xray.reclassification import Reclassification
+
+report = Reclassification(cutoffs=(0.05, 0.20)).fit(
+    y_true, p_old, p_new, groups=X_eval["site"]
+)
+print(report.summary())           # verdict: improves / worse / mixed / nri_only / no_difference
+report.auc, report.nri, report.idi, report.scores
+report.tables["events"], report.cells, report.calibration, report.reclassified
+report.plot(y_true, p_old, p_new)  # needs matplotlib
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
