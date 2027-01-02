@@ -119,6 +119,40 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.longtail` — head vs tail class performance
+
+Does the classifier work on rare classes, or only on common ones? From
+evaluation predictions (labels or probabilities) plus the training class
+counts, `LongTailAudit` reports:
+
+- **Shot buckets** by training count (zero / few `<20` / medium / many `>100`,
+  configurable): rows, classes, accuracy and class-balanced accuracy with
+  class-stratified bootstrap CIs; head vs tail gaps are flagged only when the
+  CIs are disjoint.
+- **Accuracy vs balanced accuracy** — how much the headline is carried by head
+  classes.
+- **Frequency-recall trend** — Spearman correlation between log training count
+  and per-class recall.
+- **Where the errors go** — share of tail-class errors predicted as a head
+  class vs the share expected if wrong labels were drawn like evaluation labels
+  (one-sided exact binomial test), plus per-class prediction ratio
+  (predicted / true), dead classes (recall CI below 10%) and never-predicted
+  classes.
+- **Post-hoc logit adjustment** (with `proba`) — `argmax log p - tau log prior`
+  with `tau` chosen by cross-fitting on evaluation folds, so the balanced
+  accuracy gain (with a paired bootstrap CI) is held-out. No retraining.
+
+```python
+from ml_xray.longtail import LongTailAudit
+
+report = LongTailAudit().fit(
+    y_test, proba=clf.predict_proba(X_test), classes=clf.classes_,
+    train_labels=y_train,            # or train_counts={"cat": 500, ...}
+)
+print(report.summary())
+report.per_class, report.buckets, report.adjustment
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
