@@ -119,6 +119,30 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.scorecard` — risk-score validation
+
+Validate a credit / fraud / triage risk score the way model-risk teams do:
+**KS** (exact p-value, peak score, bootstrap CI) and tie-aware **Gini** with a
+class-stratified bootstrap CI; a tie-safe **gains table** over quantile bands
+(event rate with Wilson CIs, cumulative capture, lift, per-band KS);
+**rank-ordering** — every adjacent band reversal with a one-sided
+two-proportion test (BH-adjusted) plus the Cochran-Armitage trend test;
+**population stability** against a reference sample (PSI over the reference's
+bands, per-band contributions, confirmed by a chi-square homogeneity test so
+small samples don't raise false PSI alarms); **Gini decay** from reference to
+current with a bootstrap CI and the 10% / 25% relative-drop thresholds; and
+per-period Gini/KS/PSI. Pass `higher_is_riskier=False` for points scorecards.
+
+```python
+from ml_xray.scorecard import ScorecardAudit
+
+report = ScorecardAudit(n_bands=10).fit(
+    y_oot, score_oot, reference_score=score_dev, reference_y=y_dev, periods=month
+)
+print(report.summary())
+report.gains, report.reversals, report.stability, report.by_period
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
