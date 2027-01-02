@@ -119,6 +119,30 @@ print(report.neighbor_overlap, report.cluster_stability)
 print(report.movers[:10])         # ids whose neighborhoods changed most
 ```
 
+### `ml_xray.deferral` — human-model team audit
+
+For models deployed next to a person (triage nurse, fraud analyst, content
+reviewer): does the **team** beat either alone, and does the model's confidence
+know which cases to hand over? From predictions on the same rows: model vs
+human accuracy with a paired bootstrap CI and exact **McNemar** test; the
+agreement table and the **oracle** team accuracy (the ceiling of any routing
+rule); a **routing AUC** — do human-only wins have lower model confidence than
+model-only wins?; the **deferral curve** (team accuracy when the least-confident
+share goes to the human) with bootstrap bands against random and oracle
+deferral; a **cross-fitted deferral policy** (threshold picked on training
+folds, scored on held-out folds) and its gain over the best single agent, net
+of an optional per-case `defer_cost`, with a CI; **per-group** reversals
+(BH-adjusted McNemar); and, with `advised=True`, **over-/under-reliance** and
+override success.
+
+```python
+from ml_xray.deferral import DeferralAudit
+
+report = DeferralAudit(defer_cost=0.02).fit(y_true, human_pred, model_proba=proba, groups=site)
+print(report.summary())
+report.curve, report.policy, report.by_group, report.reliance
+```
+
 ## Design principles
 
 - **Framework-agnostic** array / DataFrame contracts.
